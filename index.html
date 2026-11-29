@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 10:19";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 10:24";</script>
       </div>
     </div>
 
@@ -8363,6 +8363,7 @@ let invEditando = null;
 /* A lista de movimentacoes e longa e quase sempre so o total interessa. Fica
    recolhida; o estado sobrevive ao re-render para nao fechar sozinha. */
 let invAberto = false;
+let invHist = new Set();   // aportes com o historico de resgates aberto
 
 /* Carencia entra em dias (60, 90, 181, 360...) e vira data somando ao aporte */
 function liberaEm(dataISO, dias){
@@ -9129,6 +9130,21 @@ function renderPessoais(){
   });
   const invResta = k => Math.round(((invSaldos[k]||{}).aporte - (invSaldos[k]||{}).resgate)*100)/100;
   const invAbertas = Object.keys(invSaldos).filter(k=>invSaldos[k].ref && invResta(k) > 0.004);
+  /* cada resgate fica pendurado no aporte que ele abate (o mais antigo primeiro); na lista aparece so a sobra */
+  const invPorData = (a,b) => String(a.data||'').localeCompare(String(b.data||'')) || String(a.criado_em||'').localeCompare(String(b.criado_em||''));
+  const invBaixas = {}, invAcoplado = new Set();
+  PES_INV.filter(x=>x.movimento!=='resgate').forEach(x=>{ invBaixas[x.id] = {baixado:0, historico:[]}; });
+  PES_INV.filter(x=>x.movimento==='resgate').sort(invPorData).forEach(r=>{
+    const alvos = PES_INV.filter(x=>x.movimento!=='resgate' && invChave(x)===invChave(r)).sort(invPorData);
+    let falta = +r.valor||0;
+    alvos.forEach((a,i)=>{
+      if(falta <= 0.004) return;
+      const b = invBaixas[a.id], livre = (+a.valor||0) - b.baixado;
+      const usa = i===alvos.length-1 ? falta : Math.min(falta, Math.max(0, livre));
+      if(usa <= 0.004) return;
+      b.baixado += usa; falta -= usa; b.historico.push({r, usa}); invAcoplado.add(r.id);
+    });
+  });
   const formResgate = invAbertas.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px 0;">
       <span class="strong" style="font-size:12.5px;">Lançar resgate:</span>
       <select id="invres-app" style="min-width:230px;">${invAbertas.map(k=>{ const x = invSaldos[k].ref;
@@ -9140,13 +9156,13 @@ function renderPessoais(){
     <details id="pes-inv-det" ${invAbre?'open':''}>
     <summary style="list-style:none;cursor:pointer;">
     <div class="toolbar" style="justify-content:space-between;align-items:center;margin:0;">
-      <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.length})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}</span></div>
+      <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.length - invAcoplado.size})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}</span></div>
     </summary>
     ${formResgate}
     <table class="table" style="margin-top:8px;"><thead><tr>
       <th>Data</th><th>Movimento</th><th>Tipo</th><th>Instituição</th><th>Descrição</th><th>Valor</th>
       <th>% do CDI</th><th>Trava</th><th></th></tr></thead><tbody>
-      ${PES_INV.map(x=>{
+      ${(()=>{ const linhaInv = x=>{
         if(invEditando === x.id){
           return `<tr>
             <td><input type="date" data-iv="data" value="${x.data?String(x.data).slice(0,10):''}" style="width:135px;"></td>
@@ -9162,19 +9178,34 @@ function renderPessoais(){
               <button class="btn primary" data-pisalvar="${esc(x.id)}" style="padding:2px 8px;font-size:11.5px;">salvar</button>
               <button class="btn ghost" data-picancelar="1" style="padding:2px 8px;font-size:11.5px;">cancelar</button></td></tr>`;
         }
-        return `<tr>
-        <td class="hint">${x.data?dataBR(x.data):'—'}</td>
+        const bx = x.movimento!=='resgate' ? invBaixas[x.id] : null;
+        const temHist = !!(bx && bx.historico.length);
+        const aberto = temHist && (invHist.has(x.id) || bx.historico.some(h=>h.r.id===invEditando));
+        const sobra = bx ? Math.round(((+x.valor||0) - bx.baixado)*100)/100 : 0;
+        return `<tr${temHist?` data-invhist="${esc(x.id)}" style="cursor:pointer;" title="Clique para ver o histórico"`:''}>
+        <td class="hint">${temHist?(aberto?'▾ ':'▸ '):''}${x.data?dataBR(x.data):'—'}</td>
         <td>${x.movimento==='resgate'?'Resgate':'Aporte'}</td>
         <td>${esc(x.tipo||'—')}</td><td>${esc(x.instituicao||'—')}</td><td>${esc(x.descricao||'—')}</td>
-        <td class="strong"${x.movimento==='resgate'?' style="color:var(--critical);"':''}>${x.movimento==='resgate'?'−':''}${BRL(+x.valor)}${
-          x.movimento!=='resgate' && (invSaldos[invChave(x)]||{}).resgate > 0 ? `<div class="hint" style="font-weight:400;">resgatado ${BRL(invSaldos[invChave(x)].resgate)} · resta ${BRL(invResta(invChave(x)))}</div>` : ''}</td>
+        <td class="strong"${x.movimento==='resgate'?' style="color:var(--critical);"':''}>${x.movimento==='resgate'?'−'+BRL(+x.valor):BRL(temHist?sobra:+x.valor)}${
+          temHist?`<div class="hint" style="font-weight:400;">${sobra<=0.004?'resgatado por completo':'sobra'} · ver histórico (${bx.historico.length})</div>`:''}</td>
         <td>${x.cdi_pct!=null?(+x.cdi_pct).toLocaleString('pt-BR')+'%':'—'}</td>
         <td>${x.movimento==='resgate'?'—':selosTrava(x)}</td>
         <td style="white-space:nowrap;">
           <button class="btn ghost" data-pieditar="${esc(x.id)}" title="Editar" style="padding:1px 6px;">✏️</button>
-          <button class="btn ghost" data-piexcluir="${esc(x.id)}" style="padding:1px 6px;">🗑️</button></td></tr>`;
-      }).join('') || '<tr><td colspan="9" class="hint">Nenhum investimento lançado.</td></tr>'}
+          <button class="btn ghost" data-piexcluir="${esc(x.id)}" style="padding:1px 6px;">🗑️</button></td></tr>` + (aberto ? histInv(x, bx) : '');
+      };
+      const histInv = (x, bx) => `<tr style="background:rgba(0,0,0,0.03);"><td class="hint" style="padding-left:26px;">${x.data?dataBR(x.data):'—'}</td><td class="hint">Aporte original</td><td colspan="3"></td><td class="hint">${BRL(+x.valor)}</td><td colspan="3"></td></tr>`
+        + bx.historico.map(({r,usa})=> r.id===invEditando ? linhaInv(r) : `<tr style="background:rgba(0,0,0,0.03);">
+            <td class="hint" style="padding-left:26px;">${r.data?dataBR(r.data):'—'}</td><td class="hint">Resgate</td><td colspan="3"></td>
+            <td style="color:var(--critical);">−${BRL(usa)}${Math.abs(usa-(+r.valor||0))>0.004?` <span class="hint">de ${BRL(+r.valor)}</span>`:''}</td><td colspan="2"></td>
+            <td style="white-space:nowrap;"><button class="btn ghost" data-pieditar="${esc(r.id)}" title="Editar resgate" style="padding:1px 6px;">✏️</button>
+              <button class="btn ghost" data-piexcluir="${esc(r.id)}" title="Excluir resgate" style="padding:1px 6px;">🗑️</button></td></tr>`).join('');
+      return PES_INV.filter(x=>!invAcoplado.has(x.id)).map(linhaInv).join('') || '<tr><td colspan="9" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
       </tbody></table></details></div>`;
+  document.querySelectorAll('[data-invhist]').forEach(tr=>{
+    tr.onclick = ev=>{ if(ev.target.closest('button,input,select,label')) return;
+      const id = tr.dataset.invhist; if(invHist.has(id)) invHist.delete(id); else invHist.add(id); renderPessoais(); };
+  });
   { const d = document.getElementById('pes-inv-det');
     if(d) d.ontoggle = ()=>{ if(invAberto !== d.open){ invAberto = d.open; renderPessoais(); } }; }
   { const b = document.getElementById('invres-lancar');
