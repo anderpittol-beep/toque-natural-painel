@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="24/11/2026, 09:29";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/11/2026, 21:11";</script>
       </div>
     </div>
 
@@ -729,7 +729,7 @@ window.TN_CONFIG = {
 
         <div class="card" >
           <h3 style="font-size:14px;margin:0 0 4px 0;">Caixa diário — fechamento &amp; meta do dia</h3>
-          <p class="hint" style="margin:0 0 12px 0;">Registre o saldo inicial, o saldo final do caixa e as saídas do dia. O fechamento do dia é calculado (saldo inicial + saldo final do caixa − saídas). A meta do dia é o que falta da meta mensal dividido pelos dias úteis que restam. O total de vendas do dia alimenta a receita da loja na Visão geral e na projeção.</p>
+          <p class="hint" style="margin:0 0 12px 0;">Registre o saldo inicial, as entradas (dinheiro recebido) e as saídas do dia. O fechamento do dia é calculado (saldo inicial + entradas − saídas) e vira o saldo inicial do dia seguinte. A meta do dia é o que falta da meta mensal dividido pelos dias úteis que restam. O total de vendas do dia alimenta a receita da loja na Visão geral e na projeção.</p>
           <details class="add-form">
             <summary>Lançar fechamento do dia</summary>
             <form class="feedback-form" id="form-caixa" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px;">
@@ -737,13 +737,13 @@ window.TN_CONFIG = {
               <select id="cx-loja"><option>Itaipulândia</option><option>Ouro Verde</option></select>
               <input type="number" id="cx-vendas" placeholder="Total de vendas do dia (bruto) *" step="0.01" min="0">
               <input type="number" id="cx-inicial" placeholder="Saldo inicial (opcional)" step="0.01" min="0">
-              <input type="number" id="cx-entradas" placeholder="Entradas do dia (opcional)" step="0.01" min="0">
+              <input type="number" id="cx-entradas" placeholder="Entradas em dinheiro do dia" step="0.01" min="0">
               <input type="number" id="cx-saidas" placeholder="Saídas / pagamentos (opcional)" step="0.01" min="0">
               <p class="hint" id="cx-inicial-aviso" style="grid-column:1/-1;margin:0;min-height:15px;"></p>
               <div id="cx-bol-box" style="grid-column:1/-1;"></div>
               <input type="text" id="cx-saidas-obs" placeholder="Outras saídas (retirada, conta, compra...) — descreva o que não é boleto" maxlength="300" style="grid-column:1/-1;">
               <button class="btn primary" type="submit" id="cx-registrar" style="grid-column:1/-1;">Registrar dia</button>
-              <p class="hint" style="grid-column:1/-1;margin:2px 0 0;">Só o <strong>total de vendas</strong> é obrigatório. Os campos de saldo podem ficar em branco — o painel entende como zero, não precisa inventar valor.</p>
+              <p class="hint" style="grid-column:1/-1;margin:2px 0 0;">O <strong>total de vendas</strong> é obrigatório. Preencha as <strong>entradas em dinheiro</strong>: sem elas o fechamento fica menor que a gaveta e o dia seguinte abre errado. Em branco o painel entende como zero e pede confirmação.</p>
               <p class="hint" id="cx-aviso" style="grid-column:1/-1;margin:2px 0 0;color:var(--good);min-height:15px;"></p>
             </form>
           </details>
@@ -10164,7 +10164,7 @@ document.getElementById('form-caixa').addEventListener('submit', async e=>{
   }
   const cxVendas = num(document.getElementById('cx-vendas').value) || 0;
   if(cxVendas <= 0){
-    alert('Informe o total de vendas do dia.\n\nOs campos de saldo (inicial, entradas e saídas) podem ficar em branco.');
+    alert('Informe o total de vendas do dia.');
     const el = document.getElementById('cx-vendas'); if(el) el.focus();
     return;
   }
@@ -10191,6 +10191,13 @@ document.getElementById('form-caixa').addEventListener('submit', async e=>{
     if(sobra < -0.01 && !confirm('Os boletos marcados somam ' + BRL(cxBolSoma) + ', mais que as saídas do dia (' + BRL(cxSaidasVal) + ').\n\nRegistrar mesmo assim?')) return;
   }
   const cxObs = [cxBolMarcados.length ? 'Baixa: ' + cxBolMarcados.map(b=>String(b.descricao||'').replace(/\s*·.*$/,'').trim() + (b.loja!==cxLoja ? ' (' + b.loja + ')' : '') + ' ' + BRL(b.valor)).join('; ') : '', cxObsDigitada].filter(Boolean).join(' | ');
+  /* vendas sem entrada em dinheiro: o fechamento sai menor que a gaveta e o dia seguinte abre errado */
+  if(cxVendas > 0 && !(num(document.getElementById('cx-entradas').value) > 0)){
+    if(!confirm('O campo "Entradas em dinheiro do dia" está vazio ou zerado, com ' + BRL(cxVendas) + ' de vendas.\n\nSe entrou dinheiro na gaveta, cancele e preencha: sem isso o fechamento fica menor que o real e o dia seguinte abre errado.\n\nRegistrar mesmo assim, sem nenhuma entrada em dinheiro?')){
+      const el = document.getElementById('cx-entradas'); if(el) el.focus();
+      return;
+    }
+  }
   /* saldo inicial diferente do final do ultimo fechamento: pede confirmacao */
   { const ant = cxFinalAnterior(cxLoja, cxData); const digitado = num(document.getElementById('cx-inicial').value) || 0;
     if(ant && Math.abs(digitado - ant.final) > 0.009){
