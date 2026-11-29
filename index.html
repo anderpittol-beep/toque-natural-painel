@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 10:08";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 10:19";</script>
       </div>
     </div>
 
@@ -9116,12 +9116,33 @@ function renderPessoais(){
     return '<span class="badge b-warning"><span class="dot"></span>com trava</span>';
   };
   const invAbre = invAberto || !!invEditando;   // editando, a linha precisa estar a vista
+  /* resgate abate a aplicacao de mesma instituicao, tipo e descricao */
+  const invChave = x => [x.instituicao, x.tipo, x.descricao].map(v=>String(v||'').trim().toLowerCase()).join('|');
+  const invSaldos = {};
+  PES_INV.forEach(x=>{
+    const k = invChave(x);
+    const s2 = invSaldos[k] || (invSaldos[k] = {aporte:0, resgate:0, ref:null, preso:null});
+    if(x.movimento==='resgate'){ s2.resgate += +x.valor||0; return; }
+    s2.aporte += +x.valor||0; s2.ref = s2.ref || x;
+    const libera = x.trava ? (x.carencia || liberaEm(x.data, x.carencia_dias)) : null;
+    if(libera && libera > hojeISO2 && (!s2.preso || libera > s2.preso)) s2.preso = libera;
+  });
+  const invResta = k => Math.round(((invSaldos[k]||{}).aporte - (invSaldos[k]||{}).resgate)*100)/100;
+  const invAbertas = Object.keys(invSaldos).filter(k=>invSaldos[k].ref && invResta(k) > 0.004);
+  const formResgate = invAbertas.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px 0;">
+      <span class="strong" style="font-size:12.5px;">Lançar resgate:</span>
+      <select id="invres-app" style="min-width:230px;">${invAbertas.map(k=>{ const x = invSaldos[k].ref;
+        return `<option value="${esc(k)}">${esc([x.descricao||'sem descrição', x.instituicao, x.tipo].filter(Boolean).join(' · '))} — saldo ${BRL(invResta(k))}</option>`; }).join('')}</select>
+      <input type="date" id="invres-data" value="${hojeISO2}" style="width:140px;">
+      <input type="number" id="invres-valor" placeholder="Valor do resgate" step="0.01" min="0.01" style="width:150px;">
+      <button class="btn primary" type="button" id="invres-lancar" style="padding:4px 12px;">lançar resgate</button></div>` : '';
   el('pes-investimentos').innerHTML = `<div class="card">
     <details id="pes-inv-det" ${invAbre?'open':''}>
     <summary style="list-style:none;cursor:pointer;">
     <div class="toolbar" style="justify-content:space-between;align-items:center;margin:0;">
       <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.length})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}</span></div>
     </summary>
+    ${formResgate}
     <table class="table" style="margin-top:8px;"><thead><tr>
       <th>Data</th><th>Movimento</th><th>Tipo</th><th>Instituição</th><th>Descrição</th><th>Valor</th>
       <th>% do CDI</th><th>Trava</th><th></th></tr></thead><tbody>
@@ -9145,9 +9166,10 @@ function renderPessoais(){
         <td class="hint">${x.data?dataBR(x.data):'—'}</td>
         <td>${x.movimento==='resgate'?'Resgate':'Aporte'}</td>
         <td>${esc(x.tipo||'—')}</td><td>${esc(x.instituicao||'—')}</td><td>${esc(x.descricao||'—')}</td>
-        <td class="strong">${BRL(+x.valor)}</td>
+        <td class="strong"${x.movimento==='resgate'?' style="color:var(--critical);"':''}>${x.movimento==='resgate'?'−':''}${BRL(+x.valor)}${
+          x.movimento!=='resgate' && (invSaldos[invChave(x)]||{}).resgate > 0 ? `<div class="hint" style="font-weight:400;">resgatado ${BRL(invSaldos[invChave(x)].resgate)} · resta ${BRL(invResta(invChave(x)))}</div>` : ''}</td>
         <td>${x.cdi_pct!=null?(+x.cdi_pct).toLocaleString('pt-BR')+'%':'—'}</td>
-        <td>${selosTrava(x)}</td>
+        <td>${x.movimento==='resgate'?'—':selosTrava(x)}</td>
         <td style="white-space:nowrap;">
           <button class="btn ghost" data-pieditar="${esc(x.id)}" title="Editar" style="padding:1px 6px;">✏️</button>
           <button class="btn ghost" data-piexcluir="${esc(x.id)}" style="padding:1px 6px;">🗑️</button></td></tr>`;
@@ -9155,6 +9177,25 @@ function renderPessoais(){
       </tbody></table></details></div>`;
   { const d = document.getElementById('pes-inv-det');
     if(d) d.ontoggle = ()=>{ if(invAberto !== d.open){ invAberto = d.open; renderPessoais(); } }; }
+  { const b = document.getElementById('invres-lancar');
+    if(b) b.onclick = async ()=>{
+      const k = document.getElementById('invres-app').value, info = invSaldos[k];
+      const data = document.getElementById('invres-data').value;
+      const valor = Math.round((+document.getElementById('invres-valor').value||0)*100)/100;
+      if(!info || !info.ref) return;
+      if(!data) return alert('Informe a data do resgate.');
+      if(!(valor > 0)) return alert('Informe o valor do resgate.');
+      if(valor > invResta(k) + 0.004) return alert('O resgate (' + BRL(valor) + ') é maior que o saldo dessa aplicação (' + BRL(invResta(k)) + ').\n\nSe o valor veio com rendimento, lance até o saldo aplicado.');
+      if(info.preso && data < info.preso && !confirm('Essa aplicação está com trava até ' + dataBR(info.preso) + '.\n\nLançar o resgate mesmo assim?')) return;
+      if(!confirm('Lançar resgate de ' + BRL(valor) + ' em "' + (info.ref.descricao||'sem descrição') + '" na data ' + dataBR(data) + '?')) return;
+      b.disabled = true;
+      const x = info.ref;
+      const { error } = await window.TN.sb.from('pes_investimentos').insert({ data, movimento:'resgate', tipo:x.tipo||null,
+        instituicao:x.instituicao||null, descricao:x.descricao||null, valor, cdi_pct:null, trava:false, carencia_dias:null, carencia:null });
+      if(error){ b.disabled = false; return alert('Não consegui gravar o resgate: ' + error.message); }
+      invAberto = true; await tnCarregarPessoais();
+    };
+  }
 
   /* documentos: extrato entra na fila de conferencia sozinho */
   const naFila = PES_DOCS.filter(x=>x.conferencia==='pendente').length;
