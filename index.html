@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/11/2026, 21:26";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 10:08";</script>
       </div>
     </div>
 
@@ -8544,6 +8544,18 @@ function pesLinhasAFrente(orig, descAntiga){
     && pesOrdMes(y.ano, y.mes) > ord
     && String(y.descricao||'').trim().toLowerCase() === alvo);
 }
+/* Renda alterada num mes vale tambem para os meses seguintes ja lancados (os que so repetem
+   acompanham sozinhos). Pergunta antes e nao mexe em renda que ja foi zerada (encerrada). */
+async function pesRendaParaFrente(r){
+  const ord = pesOrdMes(r.ano, r.mes);
+  const frente = PES_RENDAS.filter(x => x.id && x.id !== r.id && x.origem === r.origem && pesOrdMes(x.ano, x.mes) > ord
+    && (+x.valor||0) !== 0 && (+x.valor||0) !== (+r.valor||0)).sort((a,b)=>pesOrdMes(a.ano,a.mes)-pesOrdMes(b.ano,b.mes));
+  if(!frente.length) return;
+  const meses = frente.map(x => (MES_ABREV[+x.mes]||x.mes) + '/' + String(x.ano).slice(2)).join(', ');
+  if(!confirm('Aplicar ' + BRL(+r.valor||0) + ' de "' + r.origem + '" também aos meses seguintes já lançados (' + meses + ')?')) return;
+  const {error} = await window.TN.sb.from('pes_rendas').update({ valor: +r.valor||0 }).in('id', frente.map(x=>x.id));
+  if(error) alert('Não consegui atualizar os meses seguintes: ' + error.message);
+}
 async function pesPropagarFrente(orig, descAntiga, dados){
   const frente = pesLinhasAFrente(orig, descAntiga);
   if(!frente.length) return null;
@@ -9370,6 +9382,7 @@ function ligarAcoesPessoais(){
         .update({ valor: +val('valor')||0, data: val('data')||null }).eq('id', b.dataset.prsalvar).select();
       if(error) return erro(error);
       if(!data || !data.length) return alert('Só o perfil autorizado pode alterar esta renda.');
+      await pesRendaParaFrente(data[0]);
       rendaEditando = null; await recarregar();
     };
   });
@@ -9594,10 +9607,22 @@ function ligarFormulariosPessoais(){
   const fr = document.getElementById('form-pes-renda');
   if(fr) fr.onsubmit = async ev=>{
     ev.preventDefault();
-    const { error } = await sb().from('pes_rendas').insert({ ano:pesAno, mes:pesMes,
+    const nova = { ano:pesAno, mes:pesMes,
       origem: val('pesr-origem'), descricao: val('pesr-desc')||null,
-      valor: +val('pesr-valor')||0, data: val('pesr-data')||null });
+      valor: +val('pesr-valor')||0, data: val('pesr-data')||null };
+    /* mes ainda repetido do anterior: antes de lancar, traz as outras origens, senao o mes
+       passaria a ter so esta renda e as demais sumiriam */
+    if(!PES_RENDAS.some(x=>+x.ano===pesAno && +x.mes===pesMes)){
+      const ord = pesOrdMes(pesAno, pesMes);
+      const antes = PES_RENDAS.filter(x=>pesOrdMes(x.ano, x.mes) < ord);
+      const ult = antes.reduce((m,x)=>Math.max(m, pesOrdMes(x.ano, x.mes)), 0);
+      const trazer = antes.filter(x=>pesOrdMes(x.ano, x.mes)===ult && x.origem!==nova.origem && ord-ult<=12)
+        .map(x=>({ano:pesAno, mes:pesMes, origem:x.origem, descricao:x.descricao, valor:x.valor}));
+      if(trazer.length){ const t = await sb().from('pes_rendas').insert(trazer); if(t.error) return erro(t.error); }
+    }
+    const { data, error } = await sb().from('pes_rendas').insert(nova).select();
     if(error) return erro(error);
+    if(data && data[0]) await pesRendaParaFrente(data[0]);
     fr.reset(); await tnCarregarPessoais();
   };
 
