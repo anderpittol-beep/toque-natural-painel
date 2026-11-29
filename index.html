@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/11/2026, 21:11";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/11/2026, 21:26";</script>
       </div>
     </div>
 
@@ -4011,6 +4011,71 @@ const confChip = s => ({
   acordado:   '<span class="badge b-warning"><span class="dot"></span>acordado · falta o Computec</span>',
   concluido:  '<span class="badge b-good"><span class="dot"></span>concluído</span>',
   liberado:   '<span class="badge b-muted"><span class="dot"></span>liberado pelo master</span>' }[s] || '');
+/* ===== Mesmo produto com nome escrito diferente nas duas lojas =====
+   O relatorio so junta nome igual. Aqui o painel pergunta se o parecido e o mesmo produto:
+   "sim" une num item so (e ele volta para as duas lojas conferirem); "nao" fica anotado
+   no campo parecido como NAO:<codigo> e a pergunta nao volta. Nada e unido sozinho. */
+const confSoUma = p => !!p.cod_ita !== !!p.cod_ov;
+const confNomeChave = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+  .split(' ').filter(t => !['de','da','do','em','e','para','p','a','granel','kg','g','gr','un','com','c'].includes(t))
+  .map(t => t.replace(/([a-z])\1+/g,'$1').replace(/s$/,'')).sort().join(' ');
+function confSemelhanca(a, b){
+  const bg = s => { const x = s.replace(/ /g,''), r = []; for(let i=0;i<x.length-1;i++) r.push(x.slice(i,i+2)); return r; };
+  const A = bg(a), B = bg(b), tam = A.length + B.length; let m = 0;
+  A.forEach(x => { const i = B.indexOf(x); if(i >= 0){ m++; B.splice(i,1); } });
+  return tam ? 2*m/tam : 0;
+}
+const confNaoEh = (p, cod) => String(p.parecido||'').includes('NAO:' + cod + ';');
+function confParecido(p){
+  if(!confSoUma(p) || p.status === 'liberado') return null;
+  const campo = p.cod_ita ? 'cod_ov' : 'cod_ita', meuCampo = p.cod_ita ? 'cod_ita' : 'cod_ov';
+  const outros = (CONF||[]).filter(o => o.id !== p.id && o.status !== 'liberado' && confSoUma(o) && o[campo] && !confNaoEh(p, o[campo]) && !confNaoEh(o, p[meuCampo]));
+  const indicado = (String(p.parecido||'').match(/c[oó]d\. (\d+)/) || [])[1];
+  const direto = indicado && outros.find(o => o[campo] === indicado);
+  if(direto) return direto;
+  const nums = t => (String(t).match(/\d+/g)||[]).join(','), chave = confNomeChave(p.produto);
+  let melhor = null, nota = 0.84;
+  outros.forEach(o => { if(nums(o.produto) !== nums(p.produto)) return; const n = confSemelhanca(chave, confNomeChave(o.produto)); if(n >= nota){ melhor = o; nota = n; } });
+  return melhor;
+}
+const confPodeDecidirPar = () => (typeof ehMaster === 'function' && ehMaster()) || confMinhaLoja() !== null;
+function confParecidoHtml(p){
+  const o = confParecido(p);
+  if(!o) return '';
+  const lojaO = o.cod_ita ? 'Itaipulândia' : 'Ouro Verde', cod = o.cod_ita || o.cod_ov, preco = o.cod_ita ? o.preco_ita : o.preco_ov;
+  return `<div style="margin-bottom:8px;padding:8px;background:rgba(250,178,25,0.16);border-radius:6px;font-size:12.5px;"><strong>É o mesmo produto?</strong> Na ${esc(lojaO)} existe <strong>${esc(o.produto)}</strong> (cód. ${esc(cod)}, venda ${BRL(preco)}).
+    ${confPodeDecidirPar() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button class="btn primary" data-conf-par="sim" data-conf-id="${esc(p.id)}" data-conf-outro="${esc(o.id)}" style="padding:3px 10px;font-size:12px;">Sim, é o mesmo — unir</button><button class="btn ghost" data-conf-par="nao" data-conf-id="${esc(p.id)}" data-conf-outro="${esc(o.id)}" style="padding:3px 10px;font-size:12px;">Não, são diferentes</button></div>` : ''}</div>`;
+}
+async function confDecidirPar(id, outroId, resposta){
+  if(confOcupado) return; confOcupado = true;
+  try{
+    await confRecarregar();
+    const p = CONF.find(x => x.id === id), o = CONF.find(x => x.id === outroId);
+    if(!p || !o || !confSoUma(p) || !confSoUma(o) || p.status === 'liberado' || o.status === 'liberado') return;
+    const ita = p.cod_ita ? p : o, ov = p.cod_ita ? o : p, agora = new Date().toISOString();
+    const quem = nomeDoUsuario() + ' em ' + new Date().toLocaleDateString('pt-BR');
+    const gravar = async (rid, campos) => {
+      const {data, error} = await window.TN.sb.from('conferencia_produtos').update(Object.assign(campos, {atualizado_em: agora})).eq('id', rid).select('id');
+      if(error || !data || !data.length){ alert('Não consegui gravar: ' + (error ? error.message : 'o banco não aceitou a alteração')); return false; }
+      return true;
+    };
+    if(resposta === 'nao'){
+      if(!confirm('Confirmar que "' + ita.produto + '" e "' + ov.produto + '" são produtos DIFERENTES?')) return;
+      if(!await gravar(ita.id, {parecido: (ita.parecido ? ita.parecido + ' ' : '') + 'NAO:' + ov.cod_ov + ';'})) return;
+      await gravar(ov.id, {parecido: (ov.parecido ? ov.parecido + ' ' : '') + 'NAO:' + ita.cod_ita + ';'});
+    }else{
+      if(!confirm('Unir "' + ita.produto + '" (Itaipulândia) com "' + ov.produto + '" (Ouro Verde)?\n\nVira um item só e volta para as duas lojas conferirem. O que já foi preenchido nesses dois itens é apagado (fica anotado na observação).')) return;
+      const zera = {preco_final:null, acordado_em:null, acordado_por:null, exc_motivo:null, exc_por:null, ita_exc_ok:null, ov_exc_ok:null, cod_unico:null, cod_unico_por:null, ant_preco:null, ant_em:null, ita_computec:null, ita_computec_em:null, ov_computec:null, ov_computec_em:null};
+      ['ita','ov'].forEach(l => ['qtd','custo','preco','por','em','rep_ajuste','validades'].forEach(k => zera[l+'_'+k] = null));
+      const antes = x => x.produto + ' [ita ' + (x.ita_preco == null ? '-' : x.ita_preco) + ' / ov ' + (x.ov_preco == null ? '-' : x.ov_preco) + ']';
+      const nota = 'Unidos por ' + quem + ': ' + antes(ita) + ' + ' + antes(ov);
+      if(!await gravar(ita.id, Object.assign(zera, {cod_ov:ov.cod_ov, custo_ov:ov.custo_ov, preco_ov:ov.preco_ov, saldo_ov:ov.saldo_ov, un_ov:ov.un_ov, rep_ov:ov.rep_ov, parecido:null, status:'pendente', lote_data: confHoje(), obs: nota.slice(0,600)}))) return;
+      /* o repetido nao e apagado: fica fechado e fora da lista */
+      await gravar(ov.id, {status:'liberado', lote_data: ov.lote_data && String(ov.lote_data).slice(0,10) < confHoje() ? ov.lote_data : '2026-01-01', cod_ov:null, custo_ov:null, preco_ov:null, saldo_ov:null, parecido:null, ita_validades:null, ov_validades:null, obs: ('Duplicado, unido ao item ' + ita.produto + ' (cód. ' + ita.cod_ita + '). ' + nota + '. cod_ov ' + ov.cod_ov).slice(0,600)});
+    }
+    await confRecarregar();
+  } finally { confOcupado = false; renderConferencia(); renderConfHome(); }
+}
 function confColuna(p, loja){
   const pre = confPre(loja), outraLoja = CONF_LOJAS.find(l => l !== loja), preO = confPre(outraLoja);
   const cod = p['cod_'+pre], editavel = confPodeEditar(loja), em = p[pre+'_em'], st = confStatus(p);
@@ -4077,7 +4142,7 @@ function renderConferencia(){
     ${lote.slice().sort((a,b)=> (confFechado(a)?1:0)-(confFechado(b)?1:0) || a.ordem-b.ordem).map(p => { const st = confStatus(p);
       return `<div class="card" style="margin-bottom:10px;border:1px solid rgba(0,0,0,0.10);"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;"><div class="strong">${esc(p.produto)} <span class="hint" style="font-weight:400;font-size:11.5px;">· ${esc(confCategoria(p))} · diferença entre as lojas ${BRL(confDiferenca(p))}</span></div><div>${confChip(st)}</div></div>
         ${confCodigoHtml(p)}
-        ${p.parecido ? `<div class="hint" style="font-size:11.5px;margin-bottom:6px;">Nome parecido na outra loja: ${esc(p.parecido)}</div>` : ''}
+        ${confParecidoHtml(p)}
         ${p.ant_em ? `<div class="hint" style="font-size:11.5px;margin-bottom:6px;">Conferência anterior (${new Date(p.ant_em).toLocaleDateString('pt-BR')}): venda acordada ${BRL(p.ant_preco)}</div>` : ''}
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;">${confColuna(p, 'Itaipulândia')}${confColuna(p, 'Ouro Verde')}</div>
         ${st === 'divergente' ? `<div style="margin-top:8px;padding:8px;background:rgba(208,59,59,0.08);border-radius:6px;font-size:12.5px;"><strong>Valores de venda diferentes:</strong> Itaipulândia ${BRL(p.ita_preco)} × Ouro Verde ${BRL(p.ov_preco)} (diferença ${BRL(Math.abs((+p.ita_preco)-(+p.ov_preco)))}). As duas lojas precisam chegar ao mesmo valor.
@@ -4111,6 +4176,7 @@ function renderConferencia(){
     b.disabled = true; await confConfirmar(b.dataset.confOk, b.dataset.confLoja, { qtd, custo, preco, rep, val: vals, cod });
   });
   box.querySelectorAll('[data-conf-vmais]').forEach(b=> b.onclick = ()=>{ const col = b.closest('div[style*="border:1px solid"]'); col.querySelector('[data-conf-vlist]').insertAdjacentHTML('beforeend', CONF_LINHA_VAL); });
+  box.querySelectorAll('[data-conf-par]').forEach(b=> b.onclick = ()=>{ b.disabled = true; confDecidirPar(b.dataset.confId, b.dataset.confOutro, b.dataset.confPar); });
   box.querySelectorAll('[data-conf-exc]').forEach(b=> b.onclick = ()=>{ b.disabled = true; confExcecao(b.dataset.confId, b.dataset.confLoja, b.dataset.confExc); });
   box.querySelectorAll('[data-conf-editar]').forEach(b=> b.onclick = ()=>{ CONF_EDIT.add(b.dataset.confEditar + '|' + b.dataset.confLoja); renderConferencia(); });
   box.querySelectorAll('[data-conf-cancelar]').forEach(b=> b.onclick = ()=>{ CONF_EDIT.delete(b.dataset.confCancelar + '|' + b.dataset.confLoja); renderConferencia(); });
