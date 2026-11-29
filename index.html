@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 10:24";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 11:05";</script>
       </div>
     </div>
 
@@ -8897,7 +8897,7 @@ function renderPessoais(){
         <button class="btn ghost" data-pecancelar="1" style="padding:2px 9px;font-size:11.5px;">cancelar</button></td></tr>`;
     }
     return `<tr>
-      <td>${esc(x.descricao)}${x.categoria?` <span class="hint">· ${esc(x.categoria)}</span>`:''}${x.cartao?` <span class="hint">· ${esc(x.cartao)}</span>`:''}</td>
+      <td>${esc(x.descricao)}${/manuten[cç][aã]o de conta/i.test(x.descricao||'')?' <span class="hint">· pacote de serviços Sicredi</span>':''}${x.categoria?` <span class="hint">· ${esc(x.categoria)}</span>`:''}${x.cartao?` <span class="hint">· ${esc(x.cartao)}</span>`:''}</td>
       <td class="hint">${(()=>{
         if(ehAssinatura(x)){
           const r = pesRenovacao(x);
@@ -8929,12 +8929,16 @@ function renderPessoais(){
      falta mesmo e alguem ter olhado a linha.
      Linha herdada nao existe no banco: marcar nela mandaria update para um id
      inexistente, o check voltaria sozinho e o usuario acharia que salvou. */
+  /* tarifa do pacote de servicos do Sicredi: e debitada e costuma ser devolvida (bonificada) */
+  const pesTemBonificacao = x => /manuten[cç][aã]o de conta|pacote de servi/i.test(x.descricao||'');
   const pesSituacaoHTML = x => {
     if(!colConf) return '';
     const trava = x.id ? '' : ' disabled title="Traga as despesas para este mês (✏️) antes de marcar."';
     return '<td><label style="display:flex;align-items:center;gap:5px;font-size:11.5px;' +
            (x.id?'':'opacity:.5;') + '">' +
-           `<input type="checkbox" data-peconf="${esc(x.id)}" ${x.conferido?'checked':''}${trava}>conferido</label></td>`;
+           `<input type="checkbox" data-peconf="${esc(x.id)}" ${x.conferido?'checked':''}${trava}>conferido</label>` +
+           (pesTemBonificacao(x) ? `<label style="display:flex;align-items:center;gap:5px;font-size:11.5px;margin-top:3px;${x.id?'':'opacity:.5;'}" title="Marque quando o banco devolver a tarifa neste mês">` +
+             `<input type="checkbox" data-pebonif="${esc(x.id)}" ${x.id && /BONIFICADO/.test(x.obs||'')?'checked':''}${trava}>bonificado</label>` : '') + '</td>';
   };
 
   /* os dois blocos lado a lado: cartao e despesas fixas */
@@ -9259,6 +9263,18 @@ function ligarAcoesPessoais(){
   const recarregar = async ()=>{ await tnCarregarPessoais(); };
   const erro = e => alert('Não deu certo: ' + (e && e.message ? e.message : e));
 
+  /* conferencia da bonificacao da tarifa: fica anotada na observacao do lancamento daquele mes
+     (mes novo nasce desmarcado) e nao muda o valor nem os totais */
+  document.querySelectorAll('[data-pebonif]').forEach(c=>{
+    c.onchange = async ()=>{
+      const x = PES_LANC.find(l=>l.id===c.dataset.pebonif); if(!x) return;
+      const resto = String(x.obs||'').replace(/\s*\|?\s*BONIFICADO/g,'').trim();
+      const obs = c.checked ? (resto ? resto + ' | BONIFICADO' : 'BONIFICADO') : (resto || null);
+      const { data, error } = await sb().from('pes_lancamentos').update({ obs }).eq('id', x.id).select();
+      if(error || !data || !data.length){ c.checked = !c.checked; return error ? erro(error) : alert('Não consegui gravar a bonificação.'); }
+      x.obs = obs; renderPessoais();
+    };
+  });
   document.querySelectorAll('[data-peconf]').forEach(c=>{
     c.onchange = async ()=>{
       const id = c.dataset.peconf;
