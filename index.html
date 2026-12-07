@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="29/11/2026, 11:05";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="07/12/2026, 11:23";</script>
       </div>
     </div>
 
@@ -2337,7 +2337,7 @@ function renderVisaoGeral(){
     {label:'Faturamento ('+periodoLabel()+')', value: BRL(receita), accent:''},
     {label:'Despesas ('+periodoLabel()+')', value: BRL(despesa), accent:''},
     {label:'Lucro ('+periodoLabel()+')', value: BRL(lucro), accent: lucro>=0?'accent-good':'accent-critical'},
-    {label:'Margem de lucro ('+periodoLabel()+')', value: receita>0 ? (lucro/receita*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%' : '—', accent: lucro>=0?'accent-good':'accent-critical', sub:'lucro ÷ faturamento'},
+    {label:'Margem de lucro ('+periodoLabel()+')', value: receita>0 ? (lucro/receita*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%' : '—', accent: lucro>=0?'accent-good':'accent-critical', sub: mesesLabels().includes(MES_ABREV[TODAY.getMonth()+1] + '/' + String(TODAY.getFullYear()).slice(2)) ? 'inclui o mês em curso: despesas do mês inteiro × vendas até hoje' : 'lucro ÷ faturamento'},
   ];
   document.getElementById('kpi-cards').innerHTML = kpis.map(k=>`
     <div class="card stat-tile ${k.accent}"><div class="label">${k.label}</div><div class="value">${k.value}</div>${k.sub?`<div class="label" style="margin-top:2px">${k.sub}</div>`:''}</div>
@@ -3141,6 +3141,19 @@ function renderDesempenho(){
   const mrl = document.getElementById('mural-periodo');
   if(mrl) mrl.textContent = wAtual ? rotuloSemana : 'sem vendas registradas';
 
+  /* a semana vai de segunda a domingo e pode pegar dois meses; a tabela de faturamento conta so o mes.
+     Mostra a divisao para os dois numeros baterem a olho. */
+  const semanaDoisMeses = loja => {
+    if(!wAtual) return '';
+    const ini = new Date(wAtual.mon); ini.setHours(0,0,0,0);
+    const fim = new Date(ini); fim.setDate(ini.getDate()+6);
+    if(ini.getMonth() === fim.getMonth()) return '';
+    const soma = {};
+    CAIXA_DIARIO.forEach(c=>{ const d = parseBR(c.data); if(!d || c.loja!==loja || d < ini || d > fim) return; soma[d.getMonth()] = (soma[d.getMonth()]||0) + (+c.vendas||0); });
+    const nomeMes = m => new Date(2000, m, 1).toLocaleDateString('pt-BR', {month:'long'});
+    const partes = [ini.getMonth(), fim.getMonth()].filter(m=>soma[m]>0).map(m=>BRL(soma[m]) + ' de ' + nomeMes(m));
+    return partes.length ? `<div class="hint" style="margin:2px 0 0;font-size:11.5px;">${partes.join(' + ')}</div>` : '';
+  };
   document.getElementById('mural').innerHTML = nomes.map(n=>{
     const val = wAtual ? (wAtual.tot[n]||0) : 0;
     const meta = metaSem(n);
@@ -3157,6 +3170,7 @@ function renderDesempenho(){
         ${carinhaHTML(pct, fracSemDe(n), 22)}
         ${pct.toFixed(0)}%</div>
       <div class="hint" style="margin:4px 0 0;">${BRL(val)} / meta sem. ${BRL(meta)}</div>
+      ${semanaDoisMeses(lojaOf(n))}
       ${aviso}
       ${bolinhasSemanaHTML(lojaOf(n), wAtual && wAtual.mon)}
       ${(()=>{
@@ -3258,7 +3272,7 @@ function renderDesempenho(){
           <td>${esc(x.loja)}</td>
           <td>${esc(x.colab)}</td>
           <td class="strong">${BRL(x.rec)}</td>
-          <td style="color:${x.rec-x.desp<0?'var(--critical)':'inherit'};" title="lucro ÷ faturamento">${pctMargem(x.rec-x.desp,x.rec)}</td>
+          ${ehMesAtual ? '<td><span class="hint" title="A margem sai quando o mês fechar: as despesas do mês inteiro já estão lançadas e as vendas ainda são parciais.">mês em curso</span></td>' : `<td style="color:${x.rec-x.desp<0?'var(--critical)':'inherit'};" title="lucro ÷ faturamento">${pctMargem(x.rec-x.desp,x.rec)}</td>`}
           <td>${x.meta?BRL(x.meta):'<span class="hint">—</span>'}</td>
           <td style="color:${pctColor(pct)};font-weight:600;">${x.meta?carinhaHTML(pct, fracaoMesRef(cAno, cMes-1))+' '+pct.toFixed(0)+'%':'<span class="hint">—</span>'}</td>
           <td>${ehMesAtual ? (falta>0?BRL(falta):'<span class="badge b-good"><span class="dot"></span>meta batida</span>') : '<span class="hint">—</span>'}</td>
@@ -3287,7 +3301,7 @@ function renderDesempenho(){
       const aviso = `<tr data-histmeses style="cursor:pointer;"><td colspan="10" class="hint">${histMesesAberto?'▾':'▸'} ${qtdMeses} ${qtdMeses===1?'mês anterior':'meses anteriores'} — clique para ${histMesesAberto?'recolher':'ver'}</td></tr>`;
       return aviso + (histMesesAberto ? antigas.map(f=>f.html).join('') : '') + atuais.map(f=>f.html).join('');
     })()}
-      ${linhas.length?`<tr><td colspan="3" class="strong" style="text-align:right;">Total do recorte</td><td class="strong">${BRL(totRec)}</td><td class="strong">${pctMargem(totRec-totDesp,totRec)}</td><td>${BRL(totMeta)}</td><td style="color:${pctColor(pctTot)};font-weight:600;">${carinhaHTML(pctTot, fracaoMesRef(TODAY.getFullYear(), TODAY.getMonth()))} ${pctTot.toFixed(0)}%</td><td colspan="2"></td><td class="strong" style="color:var(--good);">${BRL(comissaoRecorte)}</td></tr>`:''}</tbody>
+      ${linhas.length?`<tr><td colspan="3" class="strong" style="text-align:right;">Total do recorte</td><td class="strong">${BRL(totRec)}</td><td class="strong">${(()=>{ const rot = MES_ABREV[TODAY.getMonth()+1] + '/' + String(TODAY.getFullYear()).slice(2); const f = linhas.filter(x=>x.mes!==rot); const r = f.reduce((a,x)=>a+x.rec,0), d = f.reduce((a,x)=>a+x.desp,0); if(!f.length) return '<span class="hint">—</span>'; return pctMargem(r-d,r) + (f.length<linhas.length ? ' <span class="hint" style="font-weight:400;">só meses fechados</span>' : ''); })()}</td><td>${BRL(totMeta)}</td><td style="color:${pctColor(pctTot)};font-weight:600;">${carinhaHTML(pctTot, fracaoMesRef(TODAY.getFullYear(), TODAY.getMonth()))} ${pctTot.toFixed(0)}%</td><td colspan="2"></td><td class="strong" style="color:var(--good);">${BRL(comissaoRecorte)}</td></tr>`:''}</tbody>
       <tfoot><tr><td colspan="10" class="hint">Dias úteis no mês (seg–sáb): ${duMes} · restantes a partir de amanhã: ${duRest}. A meta por dia é o que falta dividido por esses dias — sobe se o mês atrasa, cai se adianta.<br>
         Comissão por <strong>% da meta da loja</strong>, cumulativa, de Ago/26 em diante: ${COMISSAO_FAIXAS_PCT.map((f,i)=>`${COMISSAO_EMOJI[i+1]} ${f.pct}% → +${BRL(f.valor)}`).join(' · ')} — quem bate 140% da meta recebe ${BRL(COMISSAO_FAIXAS_PCT.reduce((a,f)=>a+f.valor,0))}. Até Jul/26 a regra era por valor faturado. Quem faz meia jornada recebe metade.</td></tr></tfoot>`;
     hb.querySelectorAll('[data-histmeses]').forEach(tr=>{
