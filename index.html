@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="07/12/2026, 11:23";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="07/12/2026, 11:28";</script>
       </div>
     </div>
 
@@ -3103,7 +3103,10 @@ function renderDesempenho(){
 
   // dias uteis do mes: usados na coluna "meta por dia" da tabela unica
   const duMes = diasUteisNoMes(TODAY.getFullYear(), TODAY.getMonth());
-  const duRest = diasUteisRestantes(TODAY, false);   // a partir de amanha
+  /* mesma regra do aviso "Meta por dia restante": hoje entra enquanto o fechamento nao foi lancado,
+     e os feriados sao por loja. Uma conta so para a tela inicial, a mensagem e esta tabela. */
+  const metaHoje = {};
+  metaPorDiaAtual().forEach(x=>{ metaHoje[x.loja] = x; });
 
   // agrupa por semana
   const semanas = {};
@@ -3248,6 +3251,7 @@ function renderDesempenho(){
         /* falta e meta por dia so fazem sentido no mes que ainda esta correndo */
         const ehMesAtual = x.mes === (MES_ABREV[TODAY.getMonth()+1] + '/' + String(TODAY.getFullYear()).slice(2));
         const falta = Math.max(0, (x.meta||0) - x.rec);
+        const duRest = (ehMesAtual && metaHoje[x.loja]) ? metaHoje[x.loja].duRest : 0;
         const porDia = (ehMesAtual && duRest) ? falta/duRest : null;
         const ritmo = duMes ? (x.meta||0)/duMes : 0;
         /* cada linha e de uma competencia: a regra segue o mes dela, nao o de hoje */
@@ -3302,7 +3306,7 @@ function renderDesempenho(){
       return aviso + (histMesesAberto ? antigas.map(f=>f.html).join('') : '') + atuais.map(f=>f.html).join('');
     })()}
       ${linhas.length?`<tr><td colspan="3" class="strong" style="text-align:right;">Total do recorte</td><td class="strong">${BRL(totRec)}</td><td class="strong">${(()=>{ const rot = MES_ABREV[TODAY.getMonth()+1] + '/' + String(TODAY.getFullYear()).slice(2); const f = linhas.filter(x=>x.mes!==rot); const r = f.reduce((a,x)=>a+x.rec,0), d = f.reduce((a,x)=>a+x.desp,0); if(!f.length) return '<span class="hint">—</span>'; return pctMargem(r-d,r) + (f.length<linhas.length ? ' <span class="hint" style="font-weight:400;">só meses fechados</span>' : ''); })()}</td><td>${BRL(totMeta)}</td><td style="color:${pctColor(pctTot)};font-weight:600;">${carinhaHTML(pctTot, fracaoMesRef(TODAY.getFullYear(), TODAY.getMonth()))} ${pctTot.toFixed(0)}%</td><td colspan="2"></td><td class="strong" style="color:var(--good);">${BRL(comissaoRecorte)}</td></tr>`:''}</tbody>
-      <tfoot><tr><td colspan="10" class="hint">Dias úteis no mês (seg–sáb): ${duMes} · restantes a partir de amanhã: ${duRest}. A meta por dia é o que falta dividido por esses dias — sobe se o mês atrasa, cai se adianta.<br>
+      <tfoot><tr><td colspan="10" class="hint">Dias úteis no mês (seg–sáb): ${duMes} · restantes: ${Object.values(metaHoje).filter(x=>lojasH.includes(x.loja)).map(x=>esc(x.loja)+' '+x.duRest).join(' · ') || '—'} (hoje conta enquanto o fechamento do dia não for lançado). A meta por dia é o que falta dividido por esses dias — sobe se o mês atrasa, cai se adianta.<br>
         Comissão por <strong>% da meta da loja</strong>, cumulativa, de Ago/26 em diante: ${COMISSAO_FAIXAS_PCT.map((f,i)=>`${COMISSAO_EMOJI[i+1]} ${f.pct}% → +${BRL(f.valor)}`).join(' · ')} — quem bate 140% da meta recebe ${BRL(COMISSAO_FAIXAS_PCT.reduce((a,f)=>a+f.valor,0))}. Até Jul/26 a regra era por valor faturado. Quem faz meia jornada recebe metade.</td></tr></tfoot>`;
     hb.querySelectorAll('[data-histmeses]').forEach(tr=>{
       tr.onclick = ()=>{ histMesesAberto = !histMesesAberto; renderDesempenho(); };
