@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="07/12/2026, 11:28";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 12:16";</script>
       </div>
     </div>
 
@@ -1345,6 +1345,7 @@ window.TN_CONFIG = {
         </div>
 
         <div id="pes-listas"></div>
+        <div id="pes-reforma" style="margin-top:16px;"></div>
 
         <h3 style="font-size:15px;margin:22px 0 4px 0;">Histórico</h3>
         <p class="section-desc">Como fechou cada mês e de onde veio a renda do ano.</p>
@@ -8716,7 +8717,7 @@ function renderPessoais(){
     for(let k=1; k<=12; k++){
       const d = new Date(pesAno, pesMes-1-k, 1);
       const a = d.getFullYear(), m = d.getMonth()+1;
-      const doMes = PES_LANC.filter(x=>+x.ano===a && +x.mes===m && pesTipo(x)===t);
+      const doMes = PES_LANC.filter(x=>+x.ano===a && +x.mes===m && pesTipo(x)===t && pesRecorrencia(x)!=='avulsa');
       if(doMes.length) return doMes.map(x=>({...x, id:null, pago:false, pago_em:null,
                                             herdada:true, de:`${MES_ABREV[m]||m}/${String(a).slice(2)}`}));
     }
@@ -8999,6 +9000,41 @@ function renderPessoais(){
     <p class="hint" style="margin:6px 0 0 0;">${colConf ? 'Já conferido neste mês: ' + BRL(conferido) + ' de ' + BRL(despesa) + '. ' : ''}A fatura do cartão (${BRL(cartao)}) é paga integral, no dia ${String(PES_CARTAO_DIA).padStart(2,'0')} de cada mês.</p>
     ${pesLegendaHTML()}`;
 
+  /* Reforma da casa: despesas avulsas com categoria Reforma, somadas por mes e no acumulado */
+  { const itensRef = PES_LANC.filter(x=>x.categoria==='Reforma')
+      .sort((a,b)=> (+a.ano - +b.ano) || (+a.mes - +b.mes) || (+b.valor - +a.valor));
+    const porMes = {};
+    itensRef.forEach(x=>{ const k = x.ano + '-' + x.mes; (porMes[k] = porMes[k] || {a:+x.ano, m:+x.mes, itens:[]}).itens.push(x); });
+    const meses = Object.values(porMes);
+    el('pes-reforma').innerHTML = `<div class="card">
+      <div class="toolbar" style="justify-content:space-between;align-items:center;margin:0;">
+        <h3 style="font-size:14px;margin:0;">Reforma da casa <span class="hint" style="font-weight:400;">despesas variáveis · material</span></h3>
+        <span class="strong">Total gasto: ${BRL(pesSoma(itensRef))}</span></div>
+      <table class="table" style="margin-top:8px;"><thead><tr><th>Mês</th><th>O que foi</th><th>Valor</th></tr></thead><tbody>
+      ${meses.map(g=> g.itens.map(x=>`<tr><td class="hint">${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td>${esc(x.descricao)}</td><td>${BRL(+x.valor)}</td></tr>`).join('')
+        + `<tr style="background:rgba(0,0,0,0.03);"><td></td><td class="strong">Total de ${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td class="strong">${BRL(pesSoma(g.itens))}</td></tr>`).join('')
+        || '<tr><td colspan="3" class="hint">Nenhum gasto de reforma lançado.</td></tr>'}
+      </tbody></table>
+      <form id="form-pes-reforma" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <input type="text" id="pesref-desc" placeholder="O que comprou (ex.: tinta)" required style="flex:1;min-width:200px;">
+        <input type="number" id="pesref-valor" placeholder="Valor" step="0.01" min="0.01" required style="width:130px;">
+        <button class="btn primary" type="submit">lançar em ${MES_ABREV[pesMes]||pesMes}/${String(pesAno).slice(2)}</button>
+      </form>
+      <p class="hint" style="margin:6px 0 0 0;">Entra nas despesas do mês em tela e não se repete nos outros. Para editar ou excluir, use a linha em Despesas fixas do mês.</p>
+    </div>`;
+    document.getElementById('form-pes-reforma').onsubmit = async ev=>{
+      ev.preventDefault();
+      const b = ev.target.querySelector('button');
+      const descricao = document.getElementById('pesref-desc').value.trim();
+      const valor = Math.round((+document.getElementById('pesref-valor').value||0)*100)/100;
+      if(!descricao || !(valor > 0)) return alert('Informe o que comprou e o valor.');
+      b.disabled = true;
+      const { error } = await window.TN.sb.from('pes_lancamentos').insert({ ano:pesAno, mes:pesMes, tipo:'fixa', descricao, valor, categoria:'Reforma', recorrencia:'avulsa' });
+      if(error){ b.disabled = false; return alert('Não consegui gravar: ' + error.message); }
+      await tnCarregarPessoais();
+    };
+  }
+
   /* Historico dos ultimos 12 meses.
      A renda e as fixas se repetem: sao mensais e fixas, e o mes que ainda nao
      teve lancamento proprio vale o ultimo que teve. A tela principal ja lia
@@ -9021,9 +9057,10 @@ function renderPessoais(){
     const a = d.getFullYear(), m = d.getMonth()+1;
     /* cartao nao se repete: fatura e do mes, e herdar viraria despesa fantasma */
     const cart = PES_LANC.filter(x=>+x.ano===a && +x.mes===m && pesTipo(x)==='cartao');
-    const fx = ultimoAte(PES_LANC, a, m, x=>pesTipo(x)==='fixa');
+    const fx = ultimoAte(PES_LANC, a, m, x=>pesTipo(x)==='fixa' && pesRecorrencia(x)!=='avulsa');
+    const fxAvulsas = PES_LANC.filter(x=>+x.ano===a && +x.mes===m && pesTipo(x)==='fixa' && pesRecorrencia(x)==='avulsa');
     const rd = ultimoAte(PES_RENDAS, a, m, null);
-    const des = pesSoma(cart) + pesSoma(fx.itens);
+    const des = pesSoma(cart) + pesSoma(fx.itens) + pesSoma(fxAvulsas);
     const ren = pesSoma(rd.itens);
     if(des || ren) meses.push({a, m, des, ren, saldo: ren-des,
                                prev: fx.herdado || rd.herdado});
