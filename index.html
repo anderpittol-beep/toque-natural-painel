@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:44";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:46";</script>
       </div>
     </div>
 
@@ -8382,6 +8382,7 @@ let invEditando = null;
 /* A lista de movimentacoes e longa e quase sempre so o total interessa. Fica
    recolhida; o estado sobrevive ao re-render para nao fechar sozinha. */
 let invAberto = false;
+let invVerOcultas = false;  // aplicacoes resgatadas por completo ficam ocultas ate pedir
 let invHist = new Set();   // aportes com o historico de resgates aberto
 
 /* Carencia entra em dias (60, 90, 181, 360...) e vira data somando ao aporte */
@@ -9308,8 +9309,12 @@ function renderPessoais(){
             <td style="color:var(--critical);">−${BRL(usa)}${Math.abs(usa-(+r.valor||0))>0.004?` <span class="hint">de ${BRL(+r.valor)}</span>`:''}</td><td colspan="3"></td>
             <td style="white-space:nowrap;"><button class="btn ghost" data-pieditar="${esc(r.id)}" title="Editar resgate" style="padding:1px 6px;">✏️</button>
               <button class="btn ghost" data-piexcluir="${esc(r.id)}" title="Excluir resgate" style="padding:1px 6px;">🗑️</button></td></tr>`).join('');
-      return PES_INV.filter(x=>!invAcoplado.has(x.id) && !invZerada(x)).map(linhaInv).join('') || '<tr><td colspan="10" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
-      </tbody></table></details></div>`;
+      return PES_INV.filter(x=>!invAcoplado.has(x.id) && (invVerOcultas || !invZerada(x))).map(linhaInv).join('') || '<tr><td colspan="10" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
+      </tbody></table>
+      ${(()=>{ const n = PES_INV.filter(invZerada).length; return n ? `<button type="button" class="btn ghost" id="inv-ocultas" style="margin-top:8px;padding:3px 10px;font-size:11.5px;">${invVerOcultas ? 'ocultar as resgatadas' : 'mostrar ocultas (' + n + ')'}</button>` : ''; })()}
+      </details></div>`;
+  { const b = document.getElementById('inv-ocultas');
+    if(b) b.onclick = ()=>{ invVerOcultas = !invVerOcultas; renderPessoais(); }; }
   document.querySelectorAll('[data-invhist]').forEach(tr=>{
     tr.onclick = ev=>{ if(ev.target.closest('button,input,select,label')) return;
       const id = tr.dataset.invhist; if(invHist.has(id)) invHist.delete(id); else invHist.add(id); renderPessoais(); };
