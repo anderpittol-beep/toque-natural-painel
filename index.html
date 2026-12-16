@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 12:16";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:13";</script>
       </div>
     </div>
 
@@ -1300,7 +1300,7 @@ window.TN_CONFIG = {
           <button class="btn ghost" id="pes-repetir" style="padding:5px 12px;" title="Traz as fixas, o cartão e a renda do mês anterior, com as parcelas avançadas">repetir mês anterior</button>
         </div>
 
-        <div class="grid grid-4" id="pes-kpis" style="margin:14px 0 12px 0;"></div>
+        <div class="grid" id="pes-kpis" style="margin:14px 0 12px 0;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));"></div>
         <div id="pes-proximos" style="margin-bottom:16px;"></div>
 
         <div class="card" style="margin-bottom:16px;">
@@ -8557,9 +8557,11 @@ function pesRolarParcela(base, passos){
 /* Linhas dos meses seguintes que representam a MESMA despesa: mesmo tipo e
    mesma descricao (a de antes da edicao, senao renomear perde o vinculo). */
 function pesLinhasAFrente(orig, descAntiga){
+  /* despesa variavel e do mes dela: editar ou excluir nao alcanca outro mes, mesmo com o mesmo nome */
+  if(ehVariavel(orig)) return [];
   const ord = pesOrdMes(orig.ano, orig.mes);
   const alvo = String(descAntiga||'').trim().toLowerCase();
-  return PES_LANC.filter(y => y.id && y.id !== orig.id
+  return PES_LANC.filter(y => y.id && y.id !== orig.id && !ehVariavel(y)
     && pesTipo(y) === pesTipo(orig)
     && pesOrdMes(y.ano, y.mes) > ord
     && String(y.descricao||'').trim().toLowerCase() === alvo);
@@ -8662,6 +8664,8 @@ function pesDebitoHTML(x){
 }
 /* 'variavel' foi unificado em 'fixa'; registro antigo continua lendo como fixa */
 const pesTipo = x => (x && x.tipo==='variavel') ? 'fixa' : (x ? x.tipo : x);
+/* variavel: gasto daquele mes (viagem, pneu, reforma). Continua tipo fixa no banco, o que separa e a categoria */
+const ehVariavel = x => pesTipo(x)==='fixa' && pesRecorrencia(x)==='avulsa' && ['Reforma','Variável'].includes(x.categoria);
 const pesComp = () => MESES_NOMES[pesMes-1] + ' de ' + pesAno;
 /* rotulo de um mes adiante do que esta na tela, para a previa dizer ate quando vai */
 const pesMesLabel = (ano, mes, adiante) => { const d = new Date(ano, (mes-1) + (adiante||0), 1); return MESES_NOMES[d.getMonth()] + ' de ' + d.getFullYear(); };
@@ -8766,6 +8770,10 @@ function renderPessoais(){
   const lanc = ['cartao','fixa'].reduce((a,t)=>a.concat(porTipo(t)), []);
   const cartao = pesSoma(porTipo('cartao')), fixa = pesSoma(porTipo('fixa'));
   const despesa = cartao + fixa;
+  const itensVar = porTipo('fixa').filter(ehVariavel);
+  const variavel = pesSoma(itensVar);
+  /* reforma tem quadro proprio embaixo: nao repete na lista de variaveis */
+  const itensVarLista = itensVar.filter(x=>x.categoria!=='Reforma');
   /* a renda tambem se repete: sem lancamento no mes, vale a do ultimo mes que teve */
   function rendasDoMes(){
     const reais = pesDoMes(PES_RENDAS);
@@ -8787,7 +8795,8 @@ function renderPessoais(){
   el('pes-kpis').innerHTML = `
     <div class="card stat-tile"><div class="label">Renda do mês</div><div class="value">${BRL(renda)}</div><div class="hint">${rendasMes.length} lançamento(s)${rendaHerdada?' · repetida do mês anterior':''}</div></div>
     <div class="card stat-tile"><div class="label">Cartão</div><div class="value">${BRL(cartao)}</div><div class="hint">${porTipo('cartao').length} item(ns)</div></div>
-    <div class="card stat-tile"><div class="label">Despesas fixas</div><div class="value">${BRL(fixa)}</div><div class="hint">${porTipo('fixa').length} item(ns)</div></div>
+    <div class="card stat-tile"><div class="label">Despesas fixas</div><div class="value">${BRL(fixa - variavel)}</div><div class="hint">${porTipo('fixa').length - itensVar.length} item(ns)</div></div>
+    <div class="card stat-tile"><div class="label">Despesas variáveis</div><div class="value">${BRL(pesSoma(itensVarLista))}</div><div class="hint">${itensVarLista.length} item(ns)${itensVar.length>itensVarLista.length?' · reforma no quadro dela':''}</div></div>
     <div class="card stat-tile ${saldo<0?'accent-critical':'accent-good'}"><div class="label">Disponibilidade do mês</div><div class="value">${BRL(saldo)}</div><div class="hint">renda ${BRL(renda)} − despesas ${BRL(despesa)}</div></div>`;
 
   /* Os tres proximos meses, encadeados: o que sobra de um entra no seguinte.
@@ -8846,6 +8855,7 @@ function renderPessoais(){
     const pf = projetaTipo(a, m, 'fixa');
     const cart = pc.total, cartHerdada = pc.projetada;
     const fixa2 = pf.total, fixaHerdada = pf.projetada;
+    const var2 = pesSoma(itensDoMesTipo(a, m, 'fixa').filter(ehVariavel));
     /* Renda nao tem parcela: repete o ultimo mes lancado. Mesmo alcance da
        projecao (24 meses), senao um mes distante mostrava renda zero com as
        parcelas ainda correndo — e um buraco que nao existe. */
@@ -8866,7 +8876,7 @@ function renderPessoais(){
       rendaHerdada = ren > 0;
     }
     const desp = cart + fixa2;
-    return {ano:a, mes:m, cart, fixa:fixa2, desp, renda:ren,
+    return {ano:a, mes:m, cart, fixa:fixa2 - var2, variavel:var2, desp, renda:ren,
             saldo: ren - desp, cartHerdada, fixaHerdada, rendaHerdada};
   }
 
@@ -8887,6 +8897,7 @@ function renderPessoais(){
         <tr><td>Renda</td><td style="text-align:right;">${BRL(x.renda)}${x.rendaHerdada?' <span class="hint">(prevista)</span>':''}</td></tr>
         <tr><td>Cartão</td><td style="text-align:right;">${BRL(x.cart)}${x.cartHerdada?' <span class="hint">(prevista)</span>':''}</td></tr>
         <tr><td>Fixas</td><td style="text-align:right;">${BRL(x.fixa)}${x.fixaHerdada?' <span class="hint">(prevista)</span>':''}</td></tr>
+        ${x.variavel?`<tr><td>Variáveis</td><td style="text-align:right;">${BRL(x.variavel)}</td></tr>`:''}
         <tr><td class="strong">Sobra do mês</td><td class="strong" style="text-align:right;color:${x.saldo<0?'var(--critical)':'var(--good)'};">${BRL(x.saldo)}</td></tr>
         <tr><td class="hint">Acumulado até aqui</td><td class="hint" style="text-align:right;">${BRL(x.acumulado)}</td></tr>
       </tbody></table>
@@ -8967,7 +8978,7 @@ function renderPessoais(){
     /* provisao no topo (e o que se confere primeiro), assinatura no fim (volta
        sozinha), e no meio as contas do mes por valor */
     const posicao = x => ehProvisao(x) ? 0 : (ehAssinatura(x) ? 2 : 1);
-    const itens = porTipo(t).slice().sort((a,b)=>
+    const itens = porTipo(t).filter(x=>!ehVariavel(x)).sort((a,b)=>
       posicao(a) - posicao(b) || (+b.valor)-(+a.valor));
     const tot = pesSoma(itens);
     /* a fatura do cartao e sempre paga integral, entao ali nao existe "pago" a
@@ -8997,8 +9008,34 @@ function renderPessoais(){
         ${itens.map(linha).join('') || `<tr><td colspan="${colunas}" class="hint">Nada lançado neste mês.</td></tr>`}
       </tbody></table></div>`;
   }).join('')}</div>
+    <div class="card" style="margin-top:16px;">
+      <div class="toolbar" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:14px;margin:0;">Despesas variáveis <span class="hint" style="font-weight:400;">só deste mês: viagem, carro, imprevistos</span></h3>
+        <span class="strong">${BRL(pesSoma(itensVarLista))}</span></div>
+      <table class="table" style="margin-top:8px;"><thead><tr>
+        <th>Descrição</th><th>Parcela</th>${colDebito?'<th>Debita em</th>':''}<th>Valor</th>${colConf?'<th>Situação</th>':''}<th></th>
+      </tr></thead><tbody>
+        ${itensVarLista.slice().sort((a,b)=>String(a.descricao).localeCompare(String(b.descricao),'pt')).map(linha).join('') || '<tr><td colspan="6" class="hint">Nenhuma despesa variável neste mês.</td></tr>'}
+      </tbody></table>
+      ${podeMexer?`<form id="form-pes-variavel" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <input type="text" id="pesvar-desc" placeholder="O que foi (ex.: oficina)" required style="flex:1;min-width:200px;">
+        <input type="number" id="pesvar-valor" placeholder="Valor" step="0.01" min="0.01" required style="width:130px;">
+        <button class="btn primary" type="submit">lançar em ${MES_ABREV[pesMes]||pesMes}/${String(pesAno).slice(2)}</button>
+      </form>`:''}
+    </div>
     <p class="hint" style="margin:6px 0 0 0;">${colConf ? 'Já conferido neste mês: ' + BRL(conferido) + ' de ' + BRL(despesa) + '. ' : ''}A fatura do cartão (${BRL(cartao)}) é paga integral, no dia ${String(PES_CARTAO_DIA).padStart(2,'0')} de cada mês.</p>
     ${pesLegendaHTML()}`;
+  if(el('form-pes-variavel')) el('form-pes-variavel').onsubmit = async ev=>{
+    ev.preventDefault();
+    const b = ev.target.querySelector('button');
+    const descricao = el('pesvar-desc').value.trim();
+    const valor = Math.round((+el('pesvar-valor').value||0)*100)/100;
+    if(!descricao || !(valor > 0)) return alert('Informe o que foi e o valor.');
+    b.disabled = true;
+    const { error } = await window.TN.sb.from('pes_lancamentos').insert({ ano:pesAno, mes:pesMes, tipo:'fixa', descricao, valor, categoria:'Variável', recorrencia:'avulsa' });
+    if(error){ b.disabled = false; return alert('Não consegui gravar: ' + error.message); }
+    await tnCarregarPessoais();
+  };
 
   /* Reforma da casa: despesas avulsas com categoria Reforma, somadas por mes e no acumulado */
   { const itensRef = PES_LANC.filter(x=>x.categoria==='Reforma')
@@ -9010,17 +9047,19 @@ function renderPessoais(){
       <div class="toolbar" style="justify-content:space-between;align-items:center;margin:0;">
         <h3 style="font-size:14px;margin:0;">Reforma da casa <span class="hint" style="font-weight:400;">despesas variáveis · material</span></h3>
         <span class="strong">Total gasto: ${BRL(pesSoma(itensRef))}</span></div>
-      <table class="table" style="margin-top:8px;"><thead><tr><th>Mês</th><th>O que foi</th><th>Valor</th></tr></thead><tbody>
-      ${meses.map(g=> g.itens.map(x=>`<tr><td class="hint">${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td>${esc(x.descricao)}</td><td>${BRL(+x.valor)}</td></tr>`).join('')
-        + `<tr style="background:rgba(0,0,0,0.03);"><td></td><td class="strong">Total de ${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td class="strong">${BRL(pesSoma(g.itens))}</td></tr>`).join('')
-        || '<tr><td colspan="3" class="hint">Nenhum gasto de reforma lançado.</td></tr>'}
+      <table class="table" style="margin-top:8px;"><thead><tr><th>Mês</th><th>O que foi</th><th>Valor</th><th></th></tr></thead><tbody>
+      ${meses.map(g=> g.itens.map(x=> x.id && pesEditando === x.id
+        ? `<tr data-peid="${esc(x.id)}"><td class="hint">${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td><input type="text" data-pe2="descricao" value="${esc(x.descricao)}" style="width:100%;"><input type="hidden" data-pe2="parcela" value=""></td><td><input type="number" data-pe2="valor" value="${+x.valor}" step="0.01" style="width:100px;"></td><td><button class="btn primary" data-pesalvar="${esc(x.id)}" style="padding:2px 9px;font-size:11.5px;">salvar</button> <button class="btn ghost" data-pecancelar="1" style="padding:2px 9px;font-size:11.5px;">cancelar</button></td></tr>`
+        : `<tr><td class="hint">${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td>${esc(x.descricao)}</td><td>${BRL(+x.valor)}</td><td style="white-space:nowrap;">${podeMexer?`<button class="btn ghost" data-peeditar="${esc(x.id)}" title="Editar" style="padding:1px 6px;">✏️</button> <button class="btn ghost" data-peexcluir="${esc(x.id)}" title="Excluir" style="padding:1px 6px;">🗑️</button>`:''}</td></tr>`).join('')
+        + `<tr style="background:rgba(0,0,0,0.03);"><td></td><td class="strong">Total de ${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td class="strong">${BRL(pesSoma(g.itens))}</td><td></td></tr>`).join('')
+        || '<tr><td colspan="4" class="hint">Nenhum gasto de reforma lançado.</td></tr>'}
       </tbody></table>
       <form id="form-pes-reforma" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
         <input type="text" id="pesref-desc" placeholder="O que comprou (ex.: tinta)" required style="flex:1;min-width:200px;">
         <input type="number" id="pesref-valor" placeholder="Valor" step="0.01" min="0.01" required style="width:130px;">
         <button class="btn primary" type="submit">lançar em ${MES_ABREV[pesMes]||pesMes}/${String(pesAno).slice(2)}</button>
       </form>
-      <p class="hint" style="margin:6px 0 0 0;">Entra nas despesas do mês em tela e não se repete nos outros. Para editar ou excluir, use a linha em Despesas fixas do mês.</p>
+      <p class="hint" style="margin:6px 0 0 0;">Entra nas despesas do mês em tela e não se repete nos outros. </p>
     </div>`;
     document.getElementById('form-pes-reforma').onsubmit = async ev=>{
       ev.preventDefault();
