@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:53";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:58";</script>
       </div>
     </div>
 
@@ -9077,10 +9077,13 @@ function renderPessoais(){
         <h3 style="font-size:14px;margin:0;">Reforma da casa <span class="hint" style="font-weight:400;">despesas variáveis · material</span></h3>
         <span class="strong">Total gasto: ${BRL(pesSoma(itensRef))}</span></div>
       <table class="table" style="margin-top:8px;"><thead><tr><th>Mês</th><th>O que foi</th><th>Valor</th><th></th></tr></thead><tbody>
-      ${meses.map(g=> g.itens.map(x=> x.id && pesEditando === x.id
+      ${meses.map(g=>{ const chave = 'reforma:' + g.a + '-' + g.m, n = g.itens.length;
+        const aberto = varAbertos.has(chave) || g.itens.some(x=>x.id === pesEditando);
+        return `<tr data-refmes="${chave}" style="cursor:pointer;background:rgba(0,0,0,0.03);" title="Clique para ver os gastos"><td class="strong">${aberto?'▾':'▸'} ${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td class="hint">${n} ${n===1?'item':'itens'}</td><td class="strong">${BRL(pesSoma(g.itens))}</td><td></td></tr>`
+        + (!aberto ? '' : g.itens.map(x=> x.id && pesEditando === x.id
         ? `<tr data-peid="${esc(x.id)}"><td class="hint">${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td><input type="text" data-pe2="descricao" value="${esc(x.descricao)}" style="width:100%;"><input type="hidden" data-pe2="parcela" value=""></td><td><input type="number" data-pe2="valor" value="${+x.valor}" step="0.01" style="width:100px;"></td><td><button class="btn primary" data-pesalvar="${esc(x.id)}" style="padding:2px 9px;font-size:11.5px;">salvar</button> <button class="btn ghost" data-pecancelar="1" style="padding:2px 9px;font-size:11.5px;">cancelar</button></td></tr>`
-        : `<tr><td class="hint">${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td>${esc(x.descricao)}</td><td>${BRL(+x.valor)}</td><td style="white-space:nowrap;">${podeMexer?`<button class="btn ghost" data-peeditar="${esc(x.id)}" title="Editar" style="padding:1px 6px;">✏️</button> <button class="btn ghost" data-peexcluir="${esc(x.id)}" title="Excluir" style="padding:1px 6px;">🗑️</button>`:''}</td></tr>`).join('')
-        + `<tr style="background:rgba(0,0,0,0.03);"><td></td><td class="strong">Total de ${MES_ABREV[g.m]||g.m}/${String(g.a).slice(2)}</td><td class="strong">${BRL(pesSoma(g.itens))}</td><td></td></tr>`).join('')
+        : `<tr><td></td><td style="padding-left:28px;">${esc(x.descricao)}</td><td>${BRL(+x.valor)}</td><td style="white-space:nowrap;">${podeMexer?`<button class="btn ghost" data-peeditar="${esc(x.id)}" title="Editar" style="padding:1px 6px;">✏️</button> <button class="btn ghost" data-peexcluir="${esc(x.id)}" title="Excluir" style="padding:1px 6px;">🗑️</button>`:''}</td></tr>`).join('')
+        ); }).join('')
         || '<tr><td colspan="4" class="hint">Nenhum gasto de reforma lançado.</td></tr>'}
       </tbody></table>
       <form id="form-pes-reforma" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
@@ -9090,6 +9093,9 @@ function renderPessoais(){
       </form>
       <p class="hint" style="margin:6px 0 0 0;">Entra nas despesas do mês em tela e não se repete nos outros. </p>
     </div>`;
+    document.querySelectorAll('[data-refmes]').forEach(tr=>{
+      tr.onclick = ()=>{ const k = tr.dataset.refmes; if(varAbertos.has(k)) varAbertos.delete(k); else varAbertos.add(k); renderPessoais(); };
+    });
     document.getElementById('form-pes-reforma').onsubmit = async ev=>{
       ev.preventDefault();
       const b = ev.target.querySelector('button');
