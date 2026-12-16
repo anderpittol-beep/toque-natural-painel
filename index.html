@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:13";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:43";</script>
       </div>
     </div>
 
@@ -9214,6 +9214,10 @@ function renderPessoais(){
     }
     return '<span class="badge b-warning"><span class="dot"></span>com trava</span>';
   };
+  /* juros conforme o extrato do banco, guardados na obs do aporte: [juros 691.77 em 2026-12-16] */
+  const invJuros = x => { const m = /\[juros (-?[\d.]+) em (\d{4}-\d{2}-\d{2})( aprox)?\]/.exec(x.obs||'');
+    return m ? {v:+m[1], em:m[2], aprox:!!m[3]} : null; };
+  const totJuros = PES_INV.reduce((a,x)=> a + (x.movimento!=='resgate' && invJuros(x) ? invJuros(x).v : 0), 0);
   const invAbre = invAberto || !!invEditando;   // editando, a linha precisa estar a vista
   /* resgate abate a aplicacao de mesma instituicao, tipo e descricao */
   const invChave = x => [x.instituicao, x.tipo, x.descricao].map(v=>String(v||'').trim().toLowerCase()).join('|');
@@ -9254,11 +9258,11 @@ function renderPessoais(){
     <details id="pes-inv-det" ${invAbre?'open':''}>
     <summary style="list-style:none;cursor:pointer;">
     <div class="toolbar" style="justify-content:space-between;align-items:center;margin:0;">
-      <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.length - invAcoplado.size})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}</span></div>
+      <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.length - invAcoplado.size})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}${totJuros?` · Juros: <span style="color:var(--good);">${BRL(totJuros)}</span> · Saldo: ${BRL(saldoInv+totJuros)}`:''}</span></div>
     </summary>
     ${formResgate}
     <table class="table" style="margin-top:8px;"><thead><tr>
-      <th>Data</th><th>Movimento</th><th>Tipo</th><th>Instituição</th><th>Descrição</th><th>Valor</th>
+      <th>Data</th><th>Movimento</th><th>Tipo</th><th>Instituição</th><th>Descrição</th><th>Valor</th><th>Juros</th>
       <th>% do CDI</th><th>Trava</th><th></th></tr></thead><tbody>
       ${(()=>{ const linhaInv = x=>{
         if(invEditando === x.id){
@@ -9269,6 +9273,7 @@ function renderPessoais(){
             <td><input type="text" data-iv="instituicao" value="${esc(x.instituicao||'')}" style="width:100px;"></td>
             <td><input type="text" data-iv="descricao" value="${esc(x.descricao||'')}" style="width:110px;"></td>
             <td><input type="number" data-iv="valor" value="${+x.valor||0}" step="0.01" style="width:100px;"></td>
+            <td>${x.movimento==='resgate'?'—':`<input type="number" data-iv="juros" value="${invJuros(x)?invJuros(x).v:''}" data-antes="${invJuros(x)?invJuros(x).v:''}" step="0.01" placeholder="juros" style="width:90px;">`}</td>
             <td><input type="number" data-iv="cdi_pct" value="${x.cdi_pct!=null?+x.cdi_pct:''}" step="0.01" placeholder="102" style="width:70px;"></td>
             <td><label style="display:flex;align-items:center;gap:5px;font-size:11.5px;"><input type="checkbox" data-iv="trava" ${x.trava?'checked':''}>trava</label>
                 <input type="number" data-iv="carencia_dias" value="${x.carencia_dias!=null?x.carencia_dias:''}" placeholder="dias" min="0" step="1" style="width:80px;margin-top:4px;"></td>
@@ -9286,19 +9291,21 @@ function renderPessoais(){
         <td>${esc(x.tipo||'—')}</td><td>${esc(x.instituicao||'—')}</td><td>${esc(x.descricao||'—')}</td>
         <td class="strong"${x.movimento==='resgate'?' style="color:var(--critical);"':''}>${x.movimento==='resgate'?'−'+BRL(+x.valor):BRL(temHist?sobra:+x.valor)}${
           temHist?`<div class="hint" style="font-weight:400;">${sobra<=0.004?'resgatado por completo':'sobra'} · ver histórico (${bx.historico.length})</div>`:''}</td>
+        <td>${(()=>{ const j = x.movimento!=='resgate' && invJuros(x); return j
+          ? `<span class="strong" style="color:var(--good);">${BRL(j.v)}</span><div class="hint">${j.aprox?'aprox. · ':''}até ${dataBR(j.em)}</div>` : '—'; })()}</td>
         <td>${x.cdi_pct!=null?(+x.cdi_pct).toLocaleString('pt-BR')+'%':'—'}</td>
         <td>${x.movimento==='resgate'?'—':selosTrava(x)}</td>
         <td style="white-space:nowrap;">
           <button class="btn ghost" data-pieditar="${esc(x.id)}" title="Editar" style="padding:1px 6px;">✏️</button>
           <button class="btn ghost" data-piexcluir="${esc(x.id)}" style="padding:1px 6px;">🗑️</button></td></tr>` + (aberto ? histInv(x, bx) : '');
       };
-      const histInv = (x, bx) => `<tr style="background:rgba(0,0,0,0.03);"><td class="hint" style="padding-left:26px;">${x.data?dataBR(x.data):'—'}</td><td class="hint">Aporte original</td><td colspan="3"></td><td class="hint">${BRL(+x.valor)}</td><td colspan="3"></td></tr>`
+      const histInv = (x, bx) => `<tr style="background:rgba(0,0,0,0.03);"><td class="hint" style="padding-left:26px;">${x.data?dataBR(x.data):'—'}</td><td class="hint">Aporte original</td><td colspan="3"></td><td class="hint">${BRL(+x.valor)}</td><td colspan="4"></td></tr>`
         + bx.historico.map(({r,usa})=> r.id===invEditando ? linhaInv(r) : `<tr style="background:rgba(0,0,0,0.03);">
             <td class="hint" style="padding-left:26px;">${r.data?dataBR(r.data):'—'}</td><td class="hint">Resgate</td><td colspan="3"></td>
-            <td style="color:var(--critical);">−${BRL(usa)}${Math.abs(usa-(+r.valor||0))>0.004?` <span class="hint">de ${BRL(+r.valor)}</span>`:''}</td><td colspan="2"></td>
+            <td style="color:var(--critical);">−${BRL(usa)}${Math.abs(usa-(+r.valor||0))>0.004?` <span class="hint">de ${BRL(+r.valor)}</span>`:''}</td><td colspan="3"></td>
             <td style="white-space:nowrap;"><button class="btn ghost" data-pieditar="${esc(r.id)}" title="Editar resgate" style="padding:1px 6px;">✏️</button>
               <button class="btn ghost" data-piexcluir="${esc(r.id)}" title="Excluir resgate" style="padding:1px 6px;">🗑️</button></td></tr>`).join('');
-      return PES_INV.filter(x=>!invAcoplado.has(x.id)).map(linhaInv).join('') || '<tr><td colspan="9" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
+      return PES_INV.filter(x=>!invAcoplado.has(x.id)).map(linhaInv).join('') || '<tr><td colspan="10" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
       </tbody></table></details></div>`;
   document.querySelectorAll('[data-invhist]').forEach(tr=>{
     tr.onclick = ev=>{ if(ev.target.closest('button,input,select,label')) return;
@@ -9587,7 +9594,16 @@ function ligarAcoesPessoais(){
       const tr = b.closest('tr');
       const campo = k => { const el2 = tr.querySelector('[data-iv="'+k+'"]'); return el2 ? el2.value.trim() : ''; };
       const marcado = k => { const el2 = tr.querySelector('[data-iv="'+k+'"]'); return el2 ? el2.checked : false; };
+      /* so mexe na obs se os juros mudaram, para nao perder o que ja estava escrito */
+      const extraObs = {}, inpJ = tr.querySelector('[data-iv="juros"]');
+      if(inpJ && inpJ.value.trim() !== inpJ.dataset.antes){
+        const reg = PES_INV.find(z=>z.id === b.dataset.pisalvar);
+        const resto = String((reg && reg.obs) || '').replace(/\s*\[juros [^\]]*\]/g,'').trim();
+        const tag = inpJ.value.trim() ? '[juros ' + (+inpJ.value).toFixed(2) + ' em ' + new Date().toLocaleDateString('sv') + ']' : '';
+        extraObs.obs = [resto, tag].filter(Boolean).join(' ') || null;
+      }
       const { data, error } = await sb().from('pes_investimentos').update({
+        ...extraObs,
         data: campo('data')||null, movimento: campo('movimento'), tipo: campo('tipo')||null,
         instituicao: campo('instituicao')||null, descricao: campo('descricao')||null,
         valor: +campo('valor')||0, cdi_pct: campo('cdi_pct') ? +campo('cdi_pct') : null,
