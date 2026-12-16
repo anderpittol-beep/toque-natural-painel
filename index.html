@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:46";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:53";</script>
       </div>
     </div>
 
@@ -8382,6 +8382,7 @@ let invEditando = null;
 /* A lista de movimentacoes e longa e quase sempre so o total interessa. Fica
    recolhida; o estado sobrevive ao re-render para nao fechar sozinha. */
 let invAberto = false;
+let varAbertos = new Set();  // viagens abertas na lista de despesas variaveis
 let invVerOcultas = false;  // aplicacoes resgatadas por completo ficam ocultas ate pedir
 let invHist = new Set();   // aportes com o historico de resgates aberto
 
@@ -8972,6 +8973,30 @@ function renderPessoais(){
              `<input type="checkbox" data-pebonif="${esc(x.id)}" ${x.id && /BONIFICADO/.test(x.obs||'')?'checked':''}${trava}>bonificado</label>` : '') + '</td>';
   };
 
+  /* variaveis: "Viagem X - item" vira uma linha so por viagem, que abre os itens no clique */
+  const linhasVariaveis = () => {
+    const blocos = [], grupos = {};
+    itensVarLista.forEach(x=>{
+      const m = /^(Viagem .+?) - (.+)$/.exec(x.descricao||'');
+      if(!m) return blocos.push({nome:String(x.descricao||''), x});
+      if(!grupos[m[1]]) blocos.push(grupos[m[1]] = {nome:m[1].replace(/^Viagem SC$/,'Viagem Santa Catarina'), chave:m[1], itens:[]});
+      grupos[m[1]].itens.push({x, curto:m[2].charAt(0).toUpperCase() + m[2].slice(1)});
+    });
+    return blocos.sort((a,b)=>a.nome.localeCompare(b.nome,'pt')).map(g=>{
+      if(!g.itens) return linha(g.x);
+      const aberto = varAbertos.has(g.chave) || g.itens.some(i=>i.x.id === pesEditando);
+      const n = g.itens.length, ok = g.itens.filter(i=>i.x.conferido).length;
+      return `<tr data-vargrupo="${esc(g.chave)}" style="cursor:pointer;" title="Clique para ver os gastos">
+        <td class="strong">${aberto?'▾':'▸'} ${esc(g.nome)} <span class="hint" style="font-weight:400;">· ${n} ${n===1?'item':'itens'}</span></td>
+        <td></td>${colDebito?'<td></td>':''}
+        <td class="strong">${BRL(pesSoma(g.itens.map(i=>i.x)))}</td>
+        ${colConf?`<td class="hint">${ok} de ${n} conferido${n===1?'':'s'}</td>`:''}<td></td></tr>`
+        + (aberto ? g.itens.sort((a,b)=>(+b.x.valor)-(+a.x.valor)).map(i=>
+            linha(i.x.id === pesEditando ? i.x : {...i.x, descricao:i.curto, categoria:null})
+              .replace('<td>','<td style="padding-left:28px;">')).join('') : '');
+    }).join('');
+  };
+
   /* os dois blocos lado a lado: cartao e despesas fixas */
   el('pes-listas').innerHTML = `<div class="grid grid-2">${['cartao','fixa'].map(t=>{
     /* assinaturas juntas no fim: sao as linhas que voltam sozinhas todo mes,
@@ -9016,7 +9041,7 @@ function renderPessoais(){
       <table class="table" style="margin-top:8px;"><thead><tr>
         <th>Descrição</th><th>Parcela</th>${colDebito?'<th>Debita em</th>':''}<th>Valor</th>${colConf?'<th>Situação</th>':''}<th></th>
       </tr></thead><tbody>
-        ${itensVarLista.slice().sort((a,b)=>String(a.descricao).localeCompare(String(b.descricao),'pt')).map(linha).join('') || '<tr><td colspan="6" class="hint">Nenhuma despesa variável neste mês.</td></tr>'}
+        ${linhasVariaveis() || '<tr><td colspan="6" class="hint">Nenhuma despesa variável neste mês.</td></tr>'}
       </tbody></table>
       ${podeMexer?`<form id="form-pes-variavel" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
         <input type="text" id="pesvar-desc" placeholder="O que foi (ex.: oficina)" required style="flex:1;min-width:200px;">
@@ -9026,6 +9051,9 @@ function renderPessoais(){
     </div>
     <p class="hint" style="margin:6px 0 0 0;">${colConf ? 'Já conferido neste mês: ' + BRL(conferido) + ' de ' + BRL(despesa) + '. ' : ''}A fatura do cartão (${BRL(cartao)}) é paga integral, no dia ${String(PES_CARTAO_DIA).padStart(2,'0')} de cada mês.</p>
     ${pesLegendaHTML()}`;
+  document.querySelectorAll('[data-vargrupo]').forEach(tr=>{
+    tr.onclick = ()=>{ const k = tr.dataset.vargrupo; if(varAbertos.has(k)) varAbertos.delete(k); else varAbertos.add(k); renderPessoais(); };
+  });
   if(el('form-pes-variavel')) el('form-pes-variavel').onsubmit = async ev=>{
     ev.preventDefault();
     const b = ev.target.querySelector('button');
