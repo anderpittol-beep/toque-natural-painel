@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:43";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:44";</script>
       </div>
     </div>
 
@@ -9247,6 +9247,9 @@ function renderPessoais(){
       b.baixado += usa; falta -= usa; b.historico.push({r, usa}); invAcoplado.add(r.id);
     });
   });
+  /* aplicacao resgatada por completo sai da tela; o aporte e os resgates continuam no banco */
+  const invZerada = x => { const b = invBaixas[x.id];
+    return !!(b && b.historico.length && (+x.valor||0) - b.baixado <= 0.004); };
   const formResgate = invAbertas.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px 0;">
       <span class="strong" style="font-size:12.5px;">Lançar resgate:</span>
       <select id="invres-app" style="min-width:230px;">${invAbertas.map(k=>{ const x = invSaldos[k].ref;
@@ -9258,7 +9261,7 @@ function renderPessoais(){
     <details id="pes-inv-det" ${invAbre?'open':''}>
     <summary style="list-style:none;cursor:pointer;">
     <div class="toolbar" style="justify-content:space-between;align-items:center;margin:0;">
-      <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.length - invAcoplado.size})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}${totJuros?` · Juros: <span style="color:var(--good);">${BRL(totJuros)}</span> · Saldo: ${BRL(saldoInv+totJuros)}`:''}</span></div>
+      <h3 style="font-size:14px;margin:0;">${invAbre?'▾':'▸'} Movimentações <span class="hint" style="font-weight:400;">(${PES_INV.filter(x=>!invAcoplado.has(x.id) && !invZerada(x)).length})</span></h3><span class="strong">Aplicado: ${BRL(saldoInv)}${totJuros?` · Juros: <span style="color:var(--good);">${BRL(totJuros)}</span> · Saldo: ${BRL(saldoInv+totJuros)}`:''}</span></div>
     </summary>
     ${formResgate}
     <table class="table" style="margin-top:8px;"><thead><tr>
@@ -9305,7 +9308,7 @@ function renderPessoais(){
             <td style="color:var(--critical);">−${BRL(usa)}${Math.abs(usa-(+r.valor||0))>0.004?` <span class="hint">de ${BRL(+r.valor)}</span>`:''}</td><td colspan="3"></td>
             <td style="white-space:nowrap;"><button class="btn ghost" data-pieditar="${esc(r.id)}" title="Editar resgate" style="padding:1px 6px;">✏️</button>
               <button class="btn ghost" data-piexcluir="${esc(r.id)}" title="Excluir resgate" style="padding:1px 6px;">🗑️</button></td></tr>`).join('');
-      return PES_INV.filter(x=>!invAcoplado.has(x.id)).map(linhaInv).join('') || '<tr><td colspan="10" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
+      return PES_INV.filter(x=>!invAcoplado.has(x.id) && !invZerada(x)).map(linhaInv).join('') || '<tr><td colspan="10" class="hint">Nenhum investimento lançado.</td></tr>'; })()}
       </tbody></table></details></div>`;
   document.querySelectorAll('[data-invhist]').forEach(tr=>{
     tr.onclick = ev=>{ if(ev.target.closest('button,input,select,label')) return;
