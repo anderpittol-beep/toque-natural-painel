@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 09:51";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 09:56";</script>
       </div>
     </div>
 
@@ -8794,12 +8794,19 @@ function renderPessoais(){
   const saldo = renda - despesa;
   const conferido = pesSoma(lanc.filter(x=>x.conferido));
 
+  /* de que dia a que dia vai a soma da reforma, pela data de pagamento */
+  const periodoReforma = (()=>{
+    const d = itensVar.filter(x=>x.categoria==='Reforma' && x.pago_em).map(x=>String(x.pago_em).slice(0,10)).sort();
+    if(!d.length) return ' neste mês';
+    const br = s => s.slice(8,10) + '/' + s.slice(5,7);
+    return d[0]===d[d.length-1] ? ' em ' + br(d[0]) : ' de ' + br(d[0]) + ' a ' + br(d[d.length-1]);
+  })();
   el('pes-kpis').innerHTML = `
     <div class="card stat-tile"><div class="label">Renda do mês</div><div class="value">${BRL(renda)}</div><div class="hint">${rendasMes.length} lançamento(s)${rendaHerdada?' · repetida do mês anterior':''}</div></div>
     <div class="card stat-tile"><div class="label">Cartão</div><div class="value">${BRL(cartao)}</div><div class="hint">${porTipo('cartao').length} item(ns)</div></div>
     <div class="card stat-tile"><div class="label">Despesas fixas</div><div class="value">${BRL(fixa - variavel)}</div><div class="hint">${porTipo('fixa').length - itensVar.length} item(ns)</div></div>
     <div class="card stat-tile"><div class="label">Despesas variáveis</div><div class="value">${BRL(pesSoma(itensVarLista))}</div><div class="hint">${itensVarLista.length} item(ns)</div></div>
-    <div class="card stat-tile"><div class="label">Reforma da casa</div><div class="value">${BRL(variavel - pesSoma(itensVarLista))}</div><div class="hint">${itensVar.length - itensVarLista.length} item(ns) neste mês</div></div>
+    <div class="card stat-tile"><div class="label">Reforma da casa</div><div class="value">${BRL(variavel - pesSoma(itensVarLista))}</div><div class="hint">${itensVar.length - itensVarLista.length} item(ns)${periodoReforma}</div></div>
     <div class="card stat-tile ${saldo<0?'accent-critical':'accent-good'}"><div class="label">Disponibilidade do mês</div><div class="value">${BRL(saldo)}</div><div class="hint">renda ${BRL(renda)} − despesas ${BRL(despesa)}</div></div>`;
 
   /* Os tres proximos meses, encadeados: o que sobra de um entra no seguinte.
