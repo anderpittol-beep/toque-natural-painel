@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 09:56";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 10:22";</script>
       </div>
     </div>
 
@@ -8405,7 +8405,7 @@ function ultimaRenda(origem){
 const PES_ROTULO = { cartao:'Cartão', fixa:'Despesas fixas' };
 /* A fatura debita num dia so, todo mes — nao faz sentido perguntar isso linha
    a linha. Se o vencimento mudar, e so trocar aqui. */
-const PES_CARTAO_DIA = 7;
+const PES_CARTAO_DIA = 10;
 /* Dia do debito e coluna opcional: enquanto o banco nao tiver dia_debito, a
    tela ignora o campo em vez de quebrar os lancamentos. */
 const temDiaDebito = () => PES_LANC.some(x => Object.prototype.hasOwnProperty.call(x, 'dia_debito'));
