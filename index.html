@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 10:22";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 10:25";</script>
       </div>
     </div>
 
@@ -8724,8 +8724,13 @@ function renderPessoais(){
       const d = new Date(pesAno, pesMes-1-k, 1);
       const a = d.getFullYear(), m = d.getMonth()+1;
       const doMes = PES_LANC.filter(x=>+x.ano===a && +x.mes===m && pesTipo(x)===t && pesRecorrencia(x)!=='avulsa');
-      if(doMes.length) return doMes.map(x=>({...x, id:null, pago:false, pago_em:null,
-                                            herdada:true, de:`${MES_ABREV[m]||m}/${String(a).slice(2)}`}));
+      /* fixa parcelada anda um numero por mes e some depois da ultima; o resto repete igual */
+      if(doMes.length) return doMes.map(x=>{
+          let y = x;
+          if(+x.parcela_total||0) for(let i=0; i<k && y; i++){ const prox = pesProximaParcela(y); y = prox ? {...y, ...prox} : null; }
+          return y;
+        }).filter(Boolean).map(x=>({...x, id:null, pago:false, pago_em:null,
+                                   herdada:true, de:`${MES_ABREV[m]||m}/${String(a).slice(2)}`}));
     }
     return [];
   }
@@ -8735,7 +8740,9 @@ function renderPessoais(){
      existe. Elas entram herdadas, com o numero da parcela ja adiantado, e
      convivem com o que ja foi lancado no mes. */
   function cartaoHerdado(reais){
-    const jaTem = new Set(reais.map(x=> String(x.descricao||'').trim().toLowerCase()));
+    /* o que neste mes virou despesa fixa (ex.: seguro que passou do cartao para boleto) nao volta pelo cartao */
+    const jaTem = new Set(reais.concat(lancReais.filter(x=>pesTipo(x)==='fixa'))
+      .map(x=> String(x.descricao||'').trim().toLowerCase()));
     let base = null;
     for(let k=1; k<=12; k++){
       const d = new Date(pesAno, pesMes-1-k, 1);
@@ -8837,6 +8844,8 @@ function renderPessoais(){
     if(!anteriores.length) return reais;
     const temReais = reais.length > 0;
     const jaTem = new Set(reais.map(x=> String(x.descricao||'').trim().toLowerCase()));
+    if(t === 'cartao') PES_LANC.filter(x=> +x.ano===a && +x.mes===m && pesTipo(x)==='fixa')
+      .forEach(x=> jaTem.add(String(x.descricao||'').trim().toLowerCase()));
     anteriores.forEach(x=>{
       const prox = pesProximaParcela(x);
       if(!prox) return;
