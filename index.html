@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="16/12/2026, 14:58";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 09:31";</script>
       </div>
     </div>
 
@@ -8973,11 +8973,11 @@ function renderPessoais(){
              `<input type="checkbox" data-pebonif="${esc(x.id)}" ${x.id && /BONIFICADO/.test(x.obs||'')?'checked':''}${trava}>bonificado</label>` : '') + '</td>';
   };
 
-  /* variaveis: "Viagem X - item" vira uma linha so por viagem, que abre os itens no clique */
+  /* variaveis: "Viagem X - item" e "Celular - item" viram uma linha so, que abre os itens no clique */
   const linhasVariaveis = () => {
     const blocos = [], grupos = {};
     itensVarLista.forEach(x=>{
-      const m = /^(Viagem .+?) - (.+)$/.exec(x.descricao||'');
+      const m = /^(Viagem .+?|Celular) - (.+)$/.exec(x.descricao||'');
       if(!m) return blocos.push({nome:String(x.descricao||''), x});
       if(!grupos[m[1]]) blocos.push(grupos[m[1]] = {nome:m[1].replace(/^Viagem SC$/,'Viagem Santa Catarina'), chave:m[1], itens:[]});
       grupos[m[1]].itens.push({x, curto:m[2].charAt(0).toUpperCase() + m[2].slice(1)});
