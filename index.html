@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 10:25";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 10:33";</script>
       </div>
     </div>
 
@@ -8395,13 +8395,6 @@ function liberaEm(dataISO, dias){
   return d.toISOString().slice(0,10);
 }
 
-/* Ultimo lancamento de uma origem no ano em tela: e o valor que vale hoje */
-function ultimaRenda(origem){
-  return PES_RENDAS
-    .filter(r=>+r.ano===pesAno && r.origem===origem)
-    .sort((a,b)=> (+b.mes - +a.mes) || String(b.data||'').localeCompare(String(a.data||'')) || String(b.criado_em||'').localeCompare(String(a.criado_em||'')))[0] || null;
-}
-
 const PES_ROTULO = { cartao:'Cartão', fixa:'Despesas fixas' };
 /* A fatura debita num dia so, todo mes — nao faz sentido perguntar isso linha
    a linha. Se o vencimento mudar, e so trocar aqui. */
@@ -9167,9 +9160,13 @@ function renderPessoais(){
     if(des || ren) meses.push({a, m, des, ren, saldo: ren-des,
                                prev: fx.herdado || rd.herdado});
   }
+  /* renda por origem so do mes em tela (total do ano confundia na conferencia) */
   const origens = {};
-  PES_RENDAS.filter(r=>+r.ano===pesAno).forEach(r=>{ origens[r.origem] = (origens[r.origem]||0) + (+r.valor||0); });
-  const listaOrigens = Object.entries(origens).sort((a,b)=>b[1]-a[1]);
+  rendasMes.forEach(r=>{ const o = origens[r.origem] = origens[r.origem] || {v:0, u:null};
+    o.v += +r.valor||0;
+    if(r.id && (!o.u || String(r.criado_em||'') > String(o.u.criado_em||''))) o.u = r; });
+  const listaOrigens = Object.entries(origens).sort((a,b)=>b[1].v-a[1].v);
+  const mesRenda = `${MES_ABREV[pesMes]||pesMes}/${String(pesAno).slice(2)}`;
   el('pes-historico').innerHTML = `<div class="grid grid-2">
     <div class="card"><h3 style="font-size:14px;margin:0 0 8px 0;">Mês a mês</h3>
       <table class="table"><thead><tr><th>Mês</th><th>Renda</th><th>Despesas</th><th>Sobra</th></tr></thead><tbody>
@@ -9177,14 +9174,12 @@ function renderPessoais(){
         <td class="strong" style="color:${x.saldo<0?'var(--critical)':'var(--good)'};">${BRL(x.saldo)}</td></tr>`).join('')
         || '<tr><td colspan="4" class="hint">Sem histórico ainda.</td></tr>'}
       </tbody></table></div>
-    <div class="card"><h3 style="font-size:14px;margin:0 0 8px 0;">Renda por origem em ${pesAno}</h3>
-      <table class="table"><thead><tr><th>Origem</th><th>Total no ano</th><th>Último lançamento</th><th></th></tr></thead><tbody>
-      ${listaOrigens.map(([o,v])=>{
-        const u = ultimaRenda(o);
-        if(u && u.id && rendaEditando === u.id){
+    <div class="card"><h3 style="font-size:14px;margin:0 0 8px 0;">Renda por origem em ${mesRenda}</h3>
+      <table class="table"><thead><tr><th>Origem</th><th>Valor no mês</th><th></th></tr></thead><tbody>
+      ${listaOrigens.map(([o,{v,u}])=>{
+        if(u && rendaEditando === u.id){
           return `<tr>
             <td class="strong">${esc(o)}</td>
-            <td class="hint">${BRL(v)}</td>
             <td><input type="number" data-re="valor" value="${+u.valor||0}" step="0.01" style="width:110px;">
                 <input type="date" data-re="data" value="${u.data?String(u.data).slice(0,10):''}" style="width:135px;margin-top:4px;"></td>
             <td style="white-space:nowrap;">
@@ -9194,12 +9189,11 @@ function renderPessoais(){
         return `<tr>
           <td class="strong">${esc(o)}</td>
           <td class="strong">${BRL(v)}</td>
-          <td>${u?BRL(+u.valor):'—'}${u?` <span class="hint">· ${MES_ABREV[+u.mes]||u.mes}/${String(u.ano).slice(2)}</span>`:''}</td>
-          <td style="white-space:nowrap;">${u?`<button class="btn ghost" data-preditar="${esc(u.id)}" title="Editar o último lançamento" style="padding:1px 6px;">✏️</button>
-          <button class="btn ghost" data-prexcluir="${esc(u.id)}" title="Excluir o último lançamento" style="padding:1px 6px;">🗑️</button>`:''}</td></tr>`;
-      }).join('') || '<tr><td colspan="4" class="hint">Nada lançado em ' + pesAno + '.</td></tr>'}
+          <td style="white-space:nowrap;">${u?`<button class="btn ghost" data-preditar="${esc(u.id)}" title="Editar" style="padding:1px 6px;">✏️</button>
+          <button class="btn ghost" data-prexcluir="${esc(u.id)}" title="Excluir" style="padding:1px 6px;">🗑️</button>`:''}</td></tr>`;
+      }).join('') || '<tr><td colspan="3" class="hint">Nada lançado em ' + mesRenda + '.</td></tr>'}
       </tbody></table>
-      <p class="hint" style="margin:8px 0 0 0;">Editar e excluir agem sobre o <strong>último lançamento</strong> de cada origem — é ele que vale como valor atual.</p>
+      ${rendaHerdada?'<p class="hint" style="margin:8px 0 0 0;">Valores repetidos do último mês lançado.</p>':''}
     </div></div>`;
 
   /* safras: cada uma fecha sozinha, por isso ficam fora dos indicadores do mes */
