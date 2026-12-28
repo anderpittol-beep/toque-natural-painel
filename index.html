@@ -431,7 +431,7 @@ window.TN_CONFIG = {
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         <img id="store-logo" class="store-logo" alt="Toque Natural">
-        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 09:31";</script>
+        <span id="last-update" class="hint" style="font-size:11px;white-space:nowrap;">Última atualização: —</span><script>/*TN_VERSAO*/var TN_VERSAO="28/12/2026, 09:48";</script>
       </div>
     </div>
 
@@ -8973,26 +8973,37 @@ function renderPessoais(){
              `<input type="checkbox" data-pebonif="${esc(x.id)}" ${x.id && /BONIFICADO/.test(x.obs||'')?'checked':''}${trava}>bonificado</label>` : '') + '</td>';
   };
 
-  /* variaveis: "Viagem X - item" e "Celular - item" viram uma linha so, que abre os itens no clique */
+  /* variaveis por categoria, deduzida da descricao. Grupo com um item so aparece como linha comum;
+     com dois ou mais vira uma linha que abre no clique */
+  const grupoVariavel = x => {
+    const d = String(x.descricao||'');
+    const m = /^(Viagem .+?|Celular|Paraguai) - (.+)$/.exec(d);
+    if(m) return {nome:m[1].replace(/^Viagem SC$/,'Viagem Santa Catarina'), curto:m[2]};
+    if(/pizza|sorvet|lanche|a[cç]a[ií]|restaurante/i.test(d)) return {nome:'Lanches e sorveteria', curto:d};
+    if(/professor/i.test(d)) return {nome:'Professoras', curto:d};
+    if(/pneu|ipva|multa|seguro|oficina|licenciamento|camionete/i.test(d)) return {nome:'Carro', curto:d};
+    return {nome:'Outros', curto:d.replace(/^Outros \((.+)\)$/,'$1')};
+  };
   const linhasVariaveis = () => {
-    const blocos = [], grupos = {};
+    const grupos = {};
     itensVarLista.forEach(x=>{
-      const m = /^(Viagem .+?|Celular) - (.+)$/.exec(x.descricao||'');
-      if(!m) return blocos.push({nome:String(x.descricao||''), x});
-      if(!grupos[m[1]]) blocos.push(grupos[m[1]] = {nome:m[1].replace(/^Viagem SC$/,'Viagem Santa Catarina'), chave:m[1], itens:[]});
-      grupos[m[1]].itens.push({x, curto:m[2].charAt(0).toUpperCase() + m[2].slice(1)});
+      const g = grupoVariavel(x);
+      (grupos[g.nome] = grupos[g.nome] || []).push({x, curto:g.curto.charAt(0).toUpperCase() + g.curto.slice(1)});
     });
-    return blocos.sort((a,b)=>a.nome.localeCompare(b.nome,'pt')).map(g=>{
-      if(!g.itens) return linha(g.x);
-      const aberto = varAbertos.has(g.chave) || g.itens.some(i=>i.x.id === pesEditando);
-      const n = g.itens.length, ok = g.itens.filter(i=>i.x.conferido).length;
-      return `<tr data-vargrupo="${esc(g.chave)}" style="cursor:pointer;" title="Clique para ver os gastos">
-        <td class="strong">${aberto?'▾':'▸'} ${esc(g.nome)} <span class="hint" style="font-weight:400;">· ${n} ${n===1?'item':'itens'}</span></td>
+    const total = its => pesSoma(its.map(i=>i.x));
+    return Object.entries(grupos).sort((a,b)=> total(b[1]) - total(a[1])).map(([nome,itens])=>{
+      if(itens.length === 1) return linha(itens[0].x);
+      const aberto = varAbertos.has(nome) || itens.some(i=>i.x.id === pesEditando);
+      const n = itens.length, ok = itens.filter(i=>i.x.conferido).length;
+      const dia = x => x.pago_em ? ' · ' + String(x.pago_em).slice(8,10) + '/' + String(x.pago_em).slice(5,7) : '';
+      return `<tr data-vargrupo="${esc(nome)}" style="cursor:pointer;" title="Clique para ver os gastos">
+        <td class="strong">${aberto?'▾':'▸'} ${esc(nome)} <span class="hint" style="font-weight:400;">· ${n} itens</span></td>
         <td></td>${colDebito?'<td></td>':''}
-        <td class="strong">${BRL(pesSoma(g.itens.map(i=>i.x)))}</td>
-        ${colConf?`<td class="hint">${ok} de ${n} conferido${n===1?'':'s'}</td>`:''}<td></td></tr>`
-        + (aberto ? g.itens.sort((a,b)=>(+b.x.valor)-(+a.x.valor)).map(i=>
-            linha(i.x.id === pesEditando ? i.x : {...i.x, descricao:i.curto, categoria:null})
+        <td class="strong">${BRL(total(itens))}</td>
+        ${colConf?`<td class="hint">${ok} de ${n} conferidos</td>`:''}<td></td></tr>`
+        + (aberto ? itens.sort((a,b)=>(+b.x.valor)-(+a.x.valor)).map(i=>
+            linha(i.x.id === pesEditando ? i.x : {...i.x, categoria:null,
+              descricao: i.curto + (itens.filter(o=>o.curto===i.curto).length>1 ? dia(i.x) : '')})
               .replace('<td>','<td style="padding-left:28px;">')).join('') : '');
     }).join('');
   };
